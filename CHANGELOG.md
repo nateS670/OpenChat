@@ -22,4 +22,6 @@
 - "Ayşe" shows as "Ayse" in English; login button and the What's New content are translated.
 
 ### Tooling
+- Pure helpers (HTML escaping, URL sanitizers, base64/hex, key fingerprint) moved verbatim from `app.js` to `utils.js` and unit tested.
+- API handler and middleware tests.
 - Added `package.json`, static checks, Playwright smoke tests and a GitHub Actions workflow.

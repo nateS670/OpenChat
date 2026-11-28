@@ -46,7 +46,7 @@ npx playwright install chromium   # first time only
 npm test                          # static checks + browser smoke tests
 ```
 
-- `npm run test:static` checks JavaScript syntax, SRI hashes (a stale hash makes browsers block a script), version consistency, English translations of the changelog, the CSP and obvious committed secrets. It also runs `tests/api.test.js`, which exercises the serverless handlers and `middleware.js`: origin checks (including prefix spoofing), input limits, passport signing, tampering and expiry, bearer key checks and rate limiting.
+- `npm run test:static` checks JavaScript syntax, SRI hashes (a stale hash makes browsers block a script), version consistency, English translations of the changelog, the CSP and obvious committed secrets. It also runs `tests/utils.test.js` (sanitizers and encoding helpers) and `tests/api.test.js`, which exercises the serverless handlers and `middleware.js`: origin checks (including prefix spoofing), input limits, passport signing, tampering and expiry, bearer key checks and rate limiting.
 - `npm run test:e2e` starts a local static server and runs Chromium smoke tests: page load without errors, translations, call sounds, polls, mobile overflow and the 2/3/4 participant video grid.
 - Real multi device calls (WebRTC over a network) are not covered by automated tests; verify them manually after deploying.
 - After editing `i18n.js` or `mqtt.min.js`, regenerate the `integrity` value in `index.html`: `openssl dgst -sha384 -binary i18n.js | openssl base64 -A`.
@@ -55,7 +55,7 @@ CI runs the same commands on every push (`.github/workflows/ci.yml`).
 
 ## Architecture
 
-`index.html` contains the UI, `app.js` currently owns most client behavior, `i18n.js` provides translations, and `chat-summary.js` handles chat summaries. `api/` contains the Vercel endpoints. The current frontend is intentionally dependency light, but `app.js` is a large legacy script; see [the architecture notes](docs/ARCHITECTURE.md) for a staged refactoring plan.
+`index.html` contains the UI, `utils.js` holds pure helpers (HTML escaping, URL sanitizers, base64/hex, key fingerprint) and is loaded before `app.js`, `app.js` currently owns most client behavior, `i18n.js` provides translations, and `chat-summary.js` handles chat summaries. `api/` contains the Vercel endpoints. The current frontend is intentionally dependency light, but `app.js` is a large legacy script; see [the architecture notes](docs/ARCHITECTURE.md) for a staged refactoring plan.
 
 ## Privacy and security limits
 
