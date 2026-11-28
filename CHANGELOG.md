@@ -24,4 +24,5 @@
 ### Tooling
 - Pure helpers (HTML escaping, URL sanitizers, base64/hex, key fingerprint) moved verbatim from `app.js` to `utils.js` and unit tested.
 - API handler and middleware tests.
+- Protocol characterization tests (signatures, AES-GCM wire format, PBKDF2, replay protection, identity pinning, passport verification) run against the real `app.js` functions.
 - Added `package.json`, static checks, Playwright smoke tests and a GitHub Actions workflow.
