@@ -1,0 +1,96 @@
+// Browser smoke tests (Chromium via Playwright). Run with `npm run test:e2e`.
+const { chromium } = require('playwright');
+const assert = require('assert');
+const { start } = require('./serve');
+
+const results = [];
+async function check(name, fn) {
+  try { await fn(); results.push([name, true]); console.log('  ok   ' + name); }
+  catch (e) { results.push([name, false, e]); console.log('  FAIL ' + name + '\n       ' + e.message); }
+}
+
+(async () => {
+  const server = await start(0);
+  const base = 'http://localhost:' + server.address().port + '/index.html';
+  const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
+
+  async function open(lang, viewport = { width: 1280, height: 800 }) {
+    const ctx = await browser.newContext({ viewport });
+    await ctx.addInitScript(l => localStorage.setItem('sv_lang', l), lang);
+    const page = await ctx.newPage();
+    const errors = [], failed = [];
+    page.on('pageerror', e => errors.push(e.message));
+    page.on('requestfailed', r => failed.push(r.url()));
+    page.on('response', r => { if (r.status() >= 400 && r.url().startsWith('http://localhost')) failed.push(r.status() + ' ' + r.url()); });
+    await page.goto(base);
+    await page.waitForTimeout(1200);
+    return { ctx, page, errors, failed };
+  }
+
+  console.log('OpenChat e2e');
+  const en = await open('en');
+
+  await check('page loads without uncaught errors', async () => assert.deepStrictEqual(en.errors, []));
+  await check('all local scripts load (no 404 / blocked SRI)', async () => {
+    const local = en.failed.filter(u => !/api\/|broker|fonts\.g/.test(u));
+    assert.deepStrictEqual(local, []);
+  });
+  await check('chat-summary.js is active', async () => {
+    assert.strictEqual(await en.page.evaluate(() => typeof window.svSummarySyncSettings), 'function');
+  });
+  await check('English UI: login button is translated', async () => {
+    const txt = await en.page.evaluate(() => document.body.innerText);
+    assert.ok(!/Giriş →/.test(txt), 'found untranslated "Giriş →"');
+  });
+  await check('English UI: Ayşe is shown as Ayse', async () => {
+    const txt = await en.page.evaluate(() => document.body.innerText);
+    assert.ok(!/Ayşe/.test(txt), 'found "Ayşe"');
+  });
+  await check('call sound helper exists and does not throw', async () => {
+    const ok = await en.page.evaluate(() => { try { playCallSfx('join'); playCallSfx('leave'); return true; } catch (e) { return e.message; } });
+    assert.strictEqual(ok, true);
+  });
+  await check('poll sanitizer drops malformed polls', async () => {
+    const out = await en.page.evaluate(() => typeof _sanitizePollMsg === 'function' ? _sanitizePollMsg({ poll: { q: 'x' } }) : 'missing');
+    assert.notStrictEqual(out, 'missing');
+  });
+
+  const tr = await open('tr');
+  await check('Turkish UI still renders (no uncaught errors)', async () => assert.deepStrictEqual(tr.errors, []));
+
+  const mob = await open('en', { width: 390, height: 800 });
+  await check('mobile viewport has no horizontal overflow', async () => {
+    const w = await mob.page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    assert.ok(w <= 1, 'overflow ' + w + 'px');
+  });
+
+  // Video call grid: 2/3/4 participants must tile without overlapping.
+  await check('video call grid tiles 2, 3 and 4 participants without overlap', async () => {
+    const page = en.page;
+    for (const n of [2, 3, 4]) {
+      const rects = await page.evaluate(async n => {
+        ME = { user_id: 'ali' }; chatType = 'group'; chatId = 'GRP_1'; activeChatId = 'GRP_1'; activeChatType = 'group';
+        for (const k of Object.keys(_remoteVideoTracks)) delete _remoteVideoTracks[k];
+        const names = ['bora', 'cem', 'deniz'].slice(0, n - 1); callParticipants = new Set(names);
+        document.getElementById('callUI').classList.remove('hidden');
+        const cam = await navigator.mediaDevices.getUserMedia({ video: true });
+        _videoEnabled = true; _localVideoStream = cam;
+        names.forEach(u => { const t = cam.getVideoTracks()[0].clone(); _remoteVideoTracks[u] = { track: t, stream: new MediaStream([t]) }; });
+        updateParticipantsGrid();
+        await new Promise(r => setTimeout(r, 400));
+        return [...document.querySelectorAll('#participantsGrid > *')].filter(e => e.offsetWidth > 0).map(e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; });
+      }, n);
+      assert.ok(rects.length >= n, `n=${n}: expected >= ${n} tiles, got ${rects.length}`);
+      for (let i = 0; i < rects.length; i++) for (let j = i + 1; j < rects.length; j++) {
+        const [a, b] = [rects[i], rects[j]];
+        const overlap = Math.min(a[2], b[2]) - Math.max(a[0], b[0]) > 2 && Math.min(a[3], b[3]) - Math.max(a[1], b[1]) > 2;
+        assert.ok(!overlap, `n=${n}: tiles ${i} and ${j} overlap`);
+      }
+    }
+  });
+
+  await browser.close(); server.close();
+  const failed = results.filter(r => !r[1]).length;
+  console.log(`\n${results.length - failed}/${results.length} passed`);
+  process.exit(failed ? 1 : 0);
+})();

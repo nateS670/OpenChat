@@ -1,5 +1,9 @@
 # OpenChat
 
+[![CI](https://github.com/nateS670/OpenChat/actions/workflows/ci.yml/badge.svg)](https://github.com/nateS670/OpenChat/actions/workflows/ci.yml)
+![Version](https://img.shields.io/badge/version-3.8.1_beta-blue)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
 OpenChat is an experimental browser based chat application built with WebRTC, MQTT signaling, and browser cryptography. It aims to send conversation traffic directly between connected peers and does not provide a central message history service.
 
 > **Status:** Beta and not independently security audited. Do not rely on OpenChat for high risk or safety critical communication.
@@ -10,6 +14,9 @@ OpenChat is an experimental browser based chat application built with WebRTC, MQ
 - MQTT based discovery and signaling, plus serverless endpoints for configuration and connectivity.
 - Browser side cryptography and locally stored application data.
 - PWA installation and browser notifications where supported.
+- Voice and video calls (1:1 and mesh group calls), screen sharing with a large stage view, and an automatic split video grid for 2 to 4 participants.
+- Group chats with polls, GIFs, join and leave call sounds, and an on-device rule based chat summary (nothing leaves the browser).
+- English and Turkish interface (`i18n.js`).
 
 Signaling and connection services still observe some connection metadata. When TURN relaying is needed, traffic is relayed by the TURN service. WebRTC protects transport, but this repository's application level identity and key protocol has not received an independent cryptographic review. A server issued passport proves that a payload was signed by the deployment's shared server secret; it does not prove that a username belongs to a particular real person. Verify a peer fingerprint through a separate trusted channel before relying on it.
 
@@ -30,6 +37,21 @@ Configure these Vercel environment variables for the corresponding services:
 | `ALLOWED_ORIGINS` | Optional comma separated origin allowlist used by middleware |
 
 Use unique, high entropy values for secrets and configure production origins for your deployment. Never commit `.env` files or production credentials. API access checks based on Origin, Referer, or Fetch Metadata are browser request checks, not user authentication; clients outside browsers can forge some of these headers.
+
+## Tests
+
+```bash
+npm install
+npx playwright install chromium   # first time only
+npm test                          # static checks + browser smoke tests
+```
+
+- `npm run test:static` checks JavaScript syntax, SRI hashes (a stale hash makes browsers block a script), version consistency, English translations of the changelog, the CSP and obvious committed secrets.
+- `npm run test:e2e` starts a local static server and runs Chromium smoke tests: page load without errors, translations, call sounds, polls, mobile overflow and the 2/3/4 participant video grid.
+- Real multi device calls (WebRTC over a network) are not covered by automated tests; verify them manually after deploying.
+- After editing `i18n.js` or `mqtt.min.js`, regenerate the `integrity` value in `index.html`: `openssl dgst -sha384 -binary i18n.js | openssl base64 -A`.
+
+CI runs the same commands on every push (`.github/workflows/ci.yml`).
 
 ## Architecture
 

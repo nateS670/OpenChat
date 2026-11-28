@@ -1,0 +1,16 @@
+{
+  "name": "openchat",
+  "version": "3.8.1",
+  "private": true,
+  "description": "Browser based peer to peer chat (WebRTC + MQTT signaling + browser crypto).",
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/static.test.js && node tests/e2e.test.js",
+    "test:static": "node --test tests/static.test.js",
+    "test:e2e": "node tests/e2e.test.js",
+    "serve": "node tests/serve.js 8080"
+  },
+  "devDependencies": {
+    "playwright": "^1.50.0"
+  }
+}
