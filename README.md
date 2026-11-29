@@ -55,7 +55,7 @@ CI runs the same commands on every push (`.github/workflows/ci.yml`).
 
 ## Architecture
 
-`index.html` contains the UI, `utils.js` holds pure helpers (HTML escaping, URL sanitizers, base64/hex, key fingerprint) and is loaded before `app.js`, `app.js` currently owns most client behavior, `i18n.js` provides translations, and `chat-summary.js` handles chat summaries. `api/` contains the Vercel endpoints. The current frontend is intentionally dependency light, but `app.js` is a large legacy script; see [the architecture notes](docs/ARCHITECTURE.md) for a staged refactoring plan.
+`index.html` contains the UI, `utils.js` holds pure helpers (HTML escaping, URL sanitizers, base64/hex, key fingerprint) and `crypto.js` holds stateless crypto helpers (base64 for packets, PBKDF2 hashing, constant time compare, message signature canonical form); both load before `app.js`, `app.js` currently owns most client behavior, `i18n.js` provides translations, and `chat-summary.js` handles chat summaries. `api/` contains the Vercel endpoints. The current frontend is intentionally dependency light, but `app.js` is a large legacy script; see [the architecture notes](docs/ARCHITECTURE.md) for a staged refactoring plan.
 
 ## Privacy and security limits
 

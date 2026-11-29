@@ -39,8 +39,8 @@ async function check(name, fn) {
     assert.strictEqual(await en.page.evaluate(() => typeof window.svSummarySyncSettings), 'function');
   });
   await check('utils.js helpers are available to app.js as globals', async () => {
-    const t = await en.page.evaluate(() => [typeof escHtml, typeof sanitizeGifUrl, typeof _ab2b64, typeof _fingerprintIdentityPubKey, escHtml('<b>')]);
-    assert.deepStrictEqual(t, ['function', 'function', 'function', 'function', '&lt;b&gt;']);
+    const t = await en.page.evaluate(() => [typeof escHtml, typeof sanitizeGifUrl, typeof _ab2b64, typeof _fingerprintIdentityPubKey, escHtml('<b>')].concat([typeof _pbkdf2Hash, typeof _b64]));
+    assert.deepStrictEqual(t, ['function', 'function', 'function', 'function', '&lt;b&gt;', 'function', 'function']);
   });
   await check('English UI: login button is translated', async () => {
     const txt = await en.page.evaluate(() => document.body.innerText);

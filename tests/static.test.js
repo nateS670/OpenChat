@@ -13,7 +13,7 @@ const app = read('app.js');
 const i18n = read('i18n.js');
 
 test('JavaScript files are syntactically valid', () => {
-  for (const f of ['app.js', 'utils.js', 'i18n.js', 'chat-summary.js', 'middleware.js', ...fs.readdirSync(path.join(root, 'api')).filter(x => x.endsWith('.js')).map(x => 'api/' + x)]) {
+  for (const f of ['app.js', 'utils.js', 'crypto.js', 'i18n.js', 'chat-summary.js', 'middleware.js', ...fs.readdirSync(path.join(root, 'api')).filter(x => x.endsWith('.js')).map(x => 'api/' + x)]) {
     execFileSync(process.execPath, ['--check', path.join(root, f)], { stdio: 'pipe' });
   }
 });

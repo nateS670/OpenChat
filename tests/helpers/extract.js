@@ -45,16 +45,20 @@ function extract(name) {
 
 // Builds a sandbox with the real functions named in `names` plus the given globals.
 function sandbox(names, globals = {}) {
+  const orig = names;
   const ctx = {
     crypto: webcrypto, TextEncoder, TextDecoder, Uint8Array, URL, Set, Map, JSON, Date, Math, Error, Promise, Array, Object, String,
     btoa: s => Buffer.from(s, 'binary').toString('base64'), atob: s => Buffer.from(s, 'base64').toString('binary'),
     console: { warn() {}, error() {}, log() {} }, ...globals,
   };
   vm.createContext(ctx);
-  // utils.js provides the shared helpers app.js expects as globals
-  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', '..', 'utils.js'), 'utf8'), ctx);
+  // utils.js and crypto.js provide helpers app.js expects as globals (loaded first, like in index.html)
+  const modules = ['utils.js', 'crypto.js'].map(f => fs.readFileSync(path.join(__dirname, '..', '..', f), 'utf8'));
+  modules.forEach(m => vm.runInContext(m, ctx));
+  // names that now live in those modules are already defined; only extract the rest from app.js
+  names = names.filter(n => !modules.some(m => new RegExp(`^(?:async )?function ${n}\\(|^const ${n}\\s*=`, 'm').test(m)));
   // top-level function/const declarations become properties via var-hoisting trick: wrap in an object
-  const code = names.map(extract).join('\n') + '\n;this.__api = {' + names.join(',') + '};';
+  const code = names.map(extract).join('\n') + '\n;this.__api = {' + orig.join(',') + '};';
   vm.runInContext(code, ctx);
   return { ctx, api: ctx.__api };
 }

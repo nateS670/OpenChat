@@ -23,6 +23,7 @@
 
 ### Tooling
 - Pure helpers (HTML escaping, URL sanitizers, base64/hex, key fingerprint) moved verbatim from `app.js` to `utils.js` and unit tested.
+- Stateless crypto helpers (base64, PBKDF2 hash, constant time compare, signature canonical form) moved verbatim to `crypto.js`.
 - API handler and middleware tests.
 - Protocol characterization tests (signatures, AES-GCM wire format, PBKDF2, replay protection, identity pinning, passport verification) run against the real `app.js` functions.
 - Added `package.json`, static checks, Playwright smoke tests and a GitHub Actions workflow.
