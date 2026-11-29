@@ -1,6 +1,6 @@
 # Design note: what a chat message signature covers
 
-Status: **Option A implemented** (`sig2`). Written after adding `tests/protocol.test.js`, which pins behavior. Still open: the local reply lookup and flagging a missing `sig2` from peers known to send it.
+Status: **Option A implemented** (`sig2`). Written after adding `tests/protocol.test.js`, which pins behavior. The local reply lookup is also implemented (`_resolveReplyQuote` in `utils.js`). Still open: flagging a missing `sig2` from peers known to send it.
 
 ## Before the change
 

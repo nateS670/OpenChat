@@ -6,6 +6,8 @@
 - Chat messages now carry a second signature, `sig2`, next to the existing `sig`. It covers the file content (SHA-256 of `fileData`), `fileSize`, the `replyTo` quote and uses an unambiguous encoding, closing three gaps of the v1 signature (see `docs/design/message-signature-coverage.md`). `sig` is unchanged, so older clients keep verifying messages and show no false warnings. Coverage is complete only between updated clients.
 - When `sig2` is present only `sig2` is verified; a message whose `sig2` fails is flagged even if `sig` is valid.
 
+- Reply previews take the author and text of the quoted message from the local copy, so a sender can no longer show a made up quote for a message you have. Quotes for messages not found on this device are shown in italics with a tooltip saying they could not be verified.
+
 ### Tooling
 - Pure helpers (HTML escaping, URL sanitizers, base64/hex, key fingerprint) moved verbatim from `app.js` to `utils.js` and unit tested.
 - Stateless crypto helpers (base64, PBKDF2 hash, constant time compare, signature canonical forms) moved to `crypto.js`.

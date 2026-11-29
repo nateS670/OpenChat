@@ -121,3 +121,16 @@ function sanitizeFileDataUrl(url){
   if(url.startsWith('data:')&&url.length<20_000_000) return url;
   return null;
 }
+
+// Yanıt (alıntı) önizlemesi: replyTo alanını gönderen yazar, bu yüzden sahte alıntı gösterebilir.
+// Alıntılanan mesaj bu cihazda varsa yazar ve metin YEREL kopyadan alınır (replyTo'daki değerler yok sayılır);
+// yoksa alıntı olduğu gibi gösterilir ama verified:false ile işaretlenir.
+function _resolveReplyQuote(replyTo, msgs){
+  const rt = (replyTo && typeof replyTo === 'object') ? replyTo : {};
+  const id = typeof rt.id === 'string' ? rt.id : '';
+  const local = id && Array.isArray(msgs) ? msgs.find(x => x && x.id === id) : null;
+  if(local){
+    return { from: String(local.from||''), text: local.deleted ? '' : String(local.text||''), verified: true };
+  }
+  return { from: typeof rt.from === 'string' ? rt.from : '', text: typeof rt.text === 'string' ? rt.text : '', verified: false };
+}

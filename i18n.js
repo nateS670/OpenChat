@@ -334,6 +334,7 @@
     "Özel Mesaj": "Private Message",
     "🔒 Mesaj geçmişinizi görmek için şifrenizi tekrar girin.": "🔒 Re-enter your password to view your message history.",
     "🔒 Güvenlik kodu (göster)": "🔒 Security code (show)",
+    "Alıntılanan mesaj bu cihazda bulunamadı; içerik doğrulanamadı.": "The quoted message was not found on this device; its content could not be verified.",
 
     // ── Calls / screen share ─────────────────────────────────────
     "Görüntülü": "Video",

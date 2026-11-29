@@ -88,6 +88,24 @@ async function check(name, fn) {
     assert.deepStrictEqual(r, { hasSig: true, hasSig2: true, ok: true, badFile: false, badQuote: false, v1Only: true });
   });
 
+  await check('reply preview shows the local quote and marks unknown quotes as unverified', async () => {
+    const out = await en.page.evaluate(async () => {
+      const db = { users: {}, groups: {}, messages: { ali_bob: [
+        { id: 'm1', from: 'bob', text: 'real text', time: '10:00' },
+        { id: 'm2', from: 'bob', text: 'reply to a known message', time: '10:01', replyTo: { id: 'm1', from: 'carol', text: 'FORGED QUOTE' } },
+        { id: 'm3', from: 'bob', text: 'reply to an unknown message', time: '10:02', replyTo: { id: 'nope', from: 'carol', text: 'unknown quote' } },
+      ] } };
+      const oldDB = window.getDB; window.getDB = () => db;
+      ME = { user_id: 'ali' }; chatType = 'private'; chatId = 'bob';
+      try { renderChat(); } finally { window.getDB = oldDB; }
+      await new Promise(r => setTimeout(r, 300)); // let the i18n observer translate the tooltip
+      return [...document.querySelectorAll('#chatMsgs .reply-preview')].map(e => ({ text: e.textContent, unverified: e.classList.contains('unverified'), title: e.title }));
+    });
+    assert.strictEqual(out.length, 2);
+    assert.ok(out[0].text.includes('bob: real text') && !out[0].text.includes('FORGED') && !out[0].unverified, JSON.stringify(out[0]));
+    assert.ok(out[1].text.includes('carol: unknown quote') && out[1].unverified && /not found on this device/.test(out[1].title), JSON.stringify(out[1]));
+  });
+
   // Video call grid: 2/3/4 participants must tile without overlapping.
   await check('video call grid tiles 2, 3 and 4 participants without overlap', async () => {
     const page = en.page;

@@ -80,3 +80,20 @@ test('_fingerprintIdentityPubKey is the lowercase hex SHA-256 of the key', async
   assert.match(fp, /^[0-9a-f]{64}$/);
   assert.notStrictEqual(fp, await u._fingerprintIdentityPubKey(Uint8Array.from([1, 2, 3, 5])));
 });
+
+test('_resolveReplyQuote prefers the local message over the sender supplied quote', () => {
+  const msgs = [{ id: 'm1', from: 'bob', text: 'gerçek metin' }, { id: 'm2', from: 'ali', text: 'x', deleted: true }];
+  assert.deepStrictEqual({ ...u._resolveReplyQuote({ id: 'm1', from: 'carol', text: 'SAHTE' }, msgs) }, { from: 'bob', text: 'gerçek metin', verified: true });
+  assert.deepStrictEqual({ ...u._resolveReplyQuote({ id: 'm2', from: 'x', text: 'y' }, msgs) }, { from: 'ali', text: '', verified: true }, 'deleted local message shows no text');
+  assert.deepStrictEqual({ ...u._resolveReplyQuote({ id: 'zz', from: 'carol', text: 'bilinmeyen' }, msgs) }, { from: 'carol', text: 'bilinmeyen', verified: false });
+});
+
+test('_resolveReplyQuote tolerates malformed input', () => {
+  for (const bad of [null, undefined, 5, 'x', [], { id: 7, from: 1, text: {} }]) {
+    const r = u._resolveReplyQuote(bad, [{ id: 'm1', from: 'a', text: 't' }, null, undefined]);
+    assert.strictEqual(r.verified, false);
+    assert.strictEqual(typeof r.from, 'string'); assert.strictEqual(typeof r.text, 'string');
+  }
+  assert.strictEqual(u._resolveReplyQuote({ id: 'm1' }, null).verified, false, 'no message list');
+  assert.strictEqual(u._resolveReplyQuote({ id: 'm1' }, [null, { id: 'm1', from: 'a', text: 't' }]).verified, true, 'skips null entries');
+});

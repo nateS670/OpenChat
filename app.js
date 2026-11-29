@@ -4181,8 +4181,10 @@ function renderChat(){
     // Reply önizleme
     let replyHTML='';
     if(m.replyTo){
-      const rt=m.replyTo;
-      replyHTML=`<span class="reply-preview ${me?'':'ot-reply'}">↩ ${escHtml(rt.from||'')}: ${escHtml((rt.text||'').substring(0,60))}${(rt.text||'').length>60?'…':''}</span>`;
+      // Alıntı yerel mesajdan çözülür; bulunamazsa 'doğrulanamadı' olarak işaretlenir (bkz. _resolveReplyQuote)
+      const rt=_resolveReplyQuote(m.replyTo, msgs);
+      const rtTitle=rt.verified?'':' title="Alıntılanan mesaj bu cihazda bulunamadı; içerik doğrulanamadı."';
+      replyHTML=`<span class="reply-preview ${me?'':'ot-reply'}${rt.verified?'':' unverified'}"${rtTitle}>↩ ${escHtml(rt.from||'')}: ${escHtml((rt.text||'').substring(0,60))}${(rt.text||'').length>60?'…':''}</span>`;
     }
 
     // Reaksiyonlar
