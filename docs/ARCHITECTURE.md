@@ -31,3 +31,7 @@ The browser code has no module or package boundary today. Moving script code int
 ## Suggested first engineering milestone
 
 Create a small testable protocol package for canonical message encoding, signature verification, fingerprint calculation, and packet validation. Do not change wire behavior during this milestone. Once fixtures pass on both sides, extraction can proceed function by function with a small diff and a clear rollback point.
+
+## Open design notes
+
+- [What a chat message signature covers](design/message-signature-coverage.md): `fileData`, `replyTo` and field boundaries are not covered today; proposes a backward compatible second signature.

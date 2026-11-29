@@ -54,6 +54,15 @@ test('KNOWN LIMITATION: fields outside the canonical form are not covered by the
   }
 });
 
+test('KNOWN LIMITATION: v1 canonical form joins fields with "|" so field boundaries are ambiguous', () => {
+  // Two different messages produce the same signed string, so a signature stays valid if the split
+  // between text and time (or other adjacent fields) is moved. See docs/design/message-signature-coverage.md.
+  const { api } = sandbox(['_msgSigCanon']);
+  const a = { id: 'm1', from: 'ali', text: 'a', time: 'b|c', fileType: '', fileName: '' };
+  const b = { id: 'm1', from: 'ali', text: 'a|b', time: 'c', fileType: '', fileName: '' };
+  assert.strictEqual(api._msgSigCanon(a), api._msgSigCanon(b));
+});
+
 test('signing failure returns null instead of throwing', async () => {
   const { api } = sandbox(['_b64', '_u8', '_msgSigCanon', '_signMessageContent'], { _sigAlgName: 'Ed25519', _ensureIdKeyPair: async () => { throw new Error('no key'); } });
   assert.strictEqual(await api._signMessageContent(MSG), null);
