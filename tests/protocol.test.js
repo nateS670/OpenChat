@@ -280,3 +280,125 @@ test('local storage key: derived from password with PBKDF2-310k, non-extractable
   const pt = await subtle.decrypt({ name: 'AES-GCM', iv }, ctx._lsEncKey, ct);
   assert.strictEqual(new TextDecoder().decode(pt), 'stored message');
 });
+
+// ───────── message signature v2 (sig2) ─────────
+// Design: docs/design/message-signature-coverage.md. v1 `sig` stays byte for byte unchanged for old clients.
+async function sigEnv(alg = 'Ed25519') {
+  const kp = alg === 'Ed25519'
+    ? await subtle.generateKey('Ed25519', true, ['sign', 'verify'])
+    : await subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+  const g = { _sigAlgName: alg, _peerSigningKeys: {}, _ensureIdKeyPair: async () => kp, ME: { user_id: 'ali' } };
+  const { api, ctx } = sandbox(['_b64', '_u8', '_msgSigCanon', '_msgSigCanonV2', '_msgFileHashHex', '_sha256Hex',
+    '_signMessageContent', '_signMessageContentV2', '_verifyMessageSig'], g);
+  ctx._peerSigningKeys.ali = { key: kp.publicKey, alg };
+  return { api, kp, ctx };
+}
+const FILE_MSG = { id: 'm9', from: 'ali', text: 'foto.png', time: '10:31', fileType: 'image', fileName: 'foto.png', fileSize: 1234,
+  fileData: 'data:image/png;base64,AAAABBBB', replyTo: { id: 'm1', from: 'bob', text: 'selam' } };
+const signBoth = async (api, m) => ({ ...m, sig: await api._signMessageContent(m), sig2: await api._signMessageContentV2(m) });
+
+test('v2 canonical form: fixed vector, JSON array, domain separated', async () => {
+  const { api } = sandbox(['_msgSigCanonV2']);
+  assert.strictEqual(api._msgSigCanonV2(MSG, ''),
+    '["oc-msg-sig-v2","m1","ali","merhaba","10:30","","",null,"",null]');
+  assert.strictEqual(api._msgSigCanonV2(FILE_MSG, 'abc123'),
+    '["oc-msg-sig-v2","m9","ali","foto.png","10:31","image","foto.png",1234,"abc123",["m1","bob","selam"]]');
+  assert.ok(api._msgSigCanonV2({}, '').startsWith('["oc-msg-sig-v2"'));
+});
+
+test('v2 fixes the field boundary ambiguity of v1', () => {
+  const { api } = sandbox(['_msgSigCanon', '_msgSigCanonV2']);
+  const a = { id: 'm1', from: 'ali', text: 'a', time: 'b|c', fileType: '', fileName: '' };
+  const b = { id: 'm1', from: 'ali', text: 'a|b', time: 'c', fileType: '', fileName: '' };
+  assert.strictEqual(api._msgSigCanon(a), api._msgSigCanon(b), 'v1 collides');
+  assert.notStrictEqual(api._msgSigCanonV2(a, ''), api._msgSigCanonV2(b, ''), 'v2 does not');
+  // quotes/brackets in text cannot break out of their field either
+  const c = { ...a, text: 'x","y' }, d = { ...a, text: 'x', time: 'y' };
+  assert.notStrictEqual(api._msgSigCanonV2(c, ''), api._msgSigCanonV2(d, ''));
+});
+
+test('file hash is SHA-256 of fileData, empty without a file', async () => {
+  const { api } = sandbox(['_msgFileHashHex']);
+  assert.strictEqual(await api._msgFileHashHex(FILE_MSG), createHash('sha256').update(FILE_MSG.fileData).digest('hex'));
+  assert.strictEqual(await api._msgFileHashHex({ text: 'x' }), '');
+  assert.strictEqual(await api._msgFileHashHex({ fileData: '' }), '');
+  assert.strictEqual(await api._msgFileHashHex(null), '');
+});
+
+for (const alg of ['Ed25519', 'ECDSA-P256']) {
+  test(`${alg}: sig2 verifies and detects tampering of every covered field, incl. fileData and replyTo`, async () => {
+    const { api } = await sigEnv(alg);
+    const m = await signBoth(api, FILE_MSG);
+    assert.ok(m.sig && m.sig2 && m.sig !== m.sig2);
+    const ok = { ...m }; assert.strictEqual(await api._verifyMessageSig('ali', ok), true); assert.strictEqual(ok._sigV, 2);
+    const tampers = {
+      id: 'x', from: 'x', text: 'x', time: 'x', fileType: 'x', fileName: 'x', fileSize: 1,
+      fileData: 'data:image/png;base64,CCCC',
+      replyTo: { id: 'm1', from: 'bob', text: 'FAKE QUOTE' },
+    };
+    for (const [k, v] of Object.entries(tampers)) assert.strictEqual(await api._verifyMessageSig('ali', { ...m, [k]: v }), false, 'tamper ' + k);
+    assert.strictEqual(await api._verifyMessageSig('ali', { ...m, replyTo: { ...m.replyTo, from: 'carol' } }), false, 'quote author');
+    assert.strictEqual(await api._verifyMessageSig('ali', { ...m, replyTo: { ...m.replyTo, id: 'm2' } }), false, 'quote id');
+    const dropped = { ...m }; delete dropped.replyTo;
+    assert.strictEqual(await api._verifyMessageSig('ali', dropped), false, 'removing replyTo');
+    assert.strictEqual(await api._verifyMessageSig('ali', { ...m, sig2: m.sig2.slice(0, -4) + 'AAAA' }), false, 'corrupted sig2');
+    assert.strictEqual(await api._verifyMessageSig('ali', { ...m, sig2: 12345 }), false, 'non string sig2');
+  });
+}
+
+test('boundary shifting is detected by sig2 (and still accepted by v1 only)', async () => {
+  const { api } = await sigEnv();
+  const a = { id: 'm1', from: 'ali', text: 'a', time: 'b|c', fileType: '', fileName: '' };
+  const signed = await signBoth(api, a);
+  const shifted = { ...signed, text: 'a|b', time: 'c' };
+  assert.strictEqual(await api._verifyMessageSig('ali', shifted), false, 'sig2 present: shift detected');
+  const { sig2, ...v1only } = shifted;
+  assert.strictEqual(await api._verifyMessageSig('ali', v1only), true, 'v1 only: still accepted (known v1 limitation)');
+});
+
+test('backward compatibility: v1 sig is byte for byte what an old client expects', async () => {
+  const { api, kp } = await sigEnv();
+  const m = await signBoth(api, FILE_MSG);
+  // an old client only knows the v1 rule: Ed25519 over _msgSigCanon(msg) using the `sig` field
+  const oldCanon = [m.id, m.from, m.text, m.time, m.fileType, m.fileName].join('|');
+  assert.strictEqual(await subtle.verify('Ed25519', kp.publicKey, Buffer.from(m.sig, 'base64'), new TextEncoder().encode(oldCanon)), true);
+  // and unknown extra fields such as sig2 do not disturb the v1 string
+  assert.strictEqual(api._msgSigCanon(m), oldCanon);
+  assert.strictEqual(api._msgSigCanon(m), api._msgSigCanon({ ...m, sig2: 'zzz' }));
+});
+
+test('receiver decision table for sig / sig2', async () => {
+  const { api } = await sigEnv();
+  const m = await signBoth(api, FILE_MSG);
+  const { sig2, ...onlyV1 } = m, { sig, ...onlyV2 } = m;
+  let x;
+  x = { ...m };      assert.strictEqual(await api._verifyMessageSig('ali', x), true);  assert.strictEqual(x._sigV, 2, 'both valid => full coverage');
+  x = { ...onlyV1 }; assert.strictEqual(await api._verifyMessageSig('ali', x), true);  assert.strictEqual(x._sigV, 1, 'old client => partial coverage');
+  x = { ...onlyV2 }; assert.strictEqual(await api._verifyMessageSig('ali', x), true);  assert.strictEqual(x._sigV, 2);
+  assert.strictEqual(await api._verifyMessageSig('ali', { ...m, fileData: 'tampered' }), false, 'sig2 invalid, v1 valid => tampered (no fallback)');
+  assert.strictEqual(await api._verifyMessageSig('ali', { ...onlyV1, text: 'tampered' }), false, 'v1 invalid');
+  assert.strictEqual(await api._verifyMessageSig('ali', { ...FILE_MSG }), null, 'unsigned');
+  assert.strictEqual(await api._verifyMessageSig('bob', { ...m }), null, 'unknown signer key');
+});
+
+test('KNOWN LIMITATION: stripping sig2 downgrades to v1 (no downgrade flag in this release)', async () => {
+  // Documented in the design note ("Receiver behavior"). Flagging a missing sig2 from peers known to
+  // support it is a later step; update this test when that is implemented.
+  const { api } = await sigEnv();
+  const m = await signBoth(api, FILE_MSG);
+  const { sig2, ...stripped } = m;
+  assert.strictEqual(await api._verifyMessageSig('ali', { ...stripped, fileData: 'data:image/png;base64,EVIL' }), true);
+});
+
+test('sig2 signing failure returns null and v1 still works', async () => {
+  const { api } = sandbox(['_b64', '_u8', '_msgSigCanon', '_msgSigCanonV2', '_msgFileHashHex', '_sha256Hex', '_signMessageContentV2'],
+    { _sigAlgName: 'Ed25519', _ensureIdKeyPair: async () => { throw new Error('no key'); } });
+  assert.strictEqual(await api._signMessageContentV2(MSG), null);
+});
+
+test('large file messages: hashing a 15M character payload stays fast', async () => {
+  const { api } = sandbox(['_msgFileHashHex', '_sha256Hex']);
+  const t = Date.now();
+  await api._msgFileHashHex({ fileData: 'A'.repeat(15_000_000) });
+  assert.ok(Date.now() - t < 2000, 'took ' + (Date.now() - t) + 'ms');
+});

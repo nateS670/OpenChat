@@ -34,4 +34,4 @@ Create a small testable protocol package for canonical message encoding, signatu
 
 ## Open design notes
 
-- [What a chat message signature covers](design/message-signature-coverage.md): `fileData`, `replyTo` and field boundaries are not covered today; proposes a backward compatible second signature.
+- [What a chat message signature covers](design/message-signature-coverage.md): `fileData`, `replyTo` and field boundaries are not covered today; a backward compatible second signature (`sig2`) is implemented; remaining steps are listed there.

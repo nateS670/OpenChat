@@ -68,6 +68,26 @@ async function check(name, fn) {
     assert.ok(w <= 1, 'overflow ' + w + 'px');
   });
 
+  await check('broadcast signs outgoing messages with sig (v1) and sig2 (v2) and the receiver path verifies them', async () => {
+    const r = await en.page.evaluate(async () => {
+      ME = { user_id: 'ali' };
+      const kp = await _ensureIdKeyPair();
+      _peerSigningKeys.ali = { key: kp.publicKey, alg: _sigAlgName };
+      const msg = { id: 'm1', from: 'ali', text: 'dosya', time: '10:00', fileType: 'image', fileName: 'a.png', fileSize: 3,
+        fileData: 'data:image/png;base64,AAAA', replyTo: { id: 'x', from: 'bob', text: 'hi' } };
+      try { await broadcast({ type: 'private_msg', from: 'ali', to: 'bob', msg }); } catch (e) { /* no network in the test */ }
+      const wire = JSON.parse(JSON.stringify(msg)); // what a receiver gets
+      return {
+        hasSig: typeof msg.sig === 'string' && msg.sig.length > 20, hasSig2: typeof msg.sig2 === 'string' && msg.sig2.length > 20,
+        ok: await _verifyMessageSig('ali', { ...wire }),
+        badFile: await _verifyMessageSig('ali', { ...wire, fileData: 'data:image/png;base64,BBBB' }),
+        badQuote: await _verifyMessageSig('ali', { ...wire, replyTo: { id: 'x', from: 'bob', text: 'FAKE' } }),
+        v1Only: await _verifyMessageSig('ali', (({ sig2, ...m }) => m)(wire)),
+      };
+    });
+    assert.deepStrictEqual(r, { hasSig: true, hasSig2: true, ok: true, badFile: false, badQuote: false, v1Only: true });
+  });
+
   // Video call grid: 2/3/4 participants must tile without overlapping.
   await check('video call grid tiles 2, 3 and 4 participants without overlap', async () => {
     const page = en.page;

@@ -1052,13 +1052,33 @@ async function _signMessageContent(msg){
 }
 // Dönüş: true (imza geçerli) | false (imza VAR ama geçersiz — tahrifat şüphesi)
 // | null (imza yok [eski mesaj] veya bu peer için henüz doğrulanmış anahtar yok — bilgi verilemez)
+async function _signMessageContentV2(msg){
+  try{
+    const kp = await _ensureIdKeyPair();
+    const enc = new TextEncoder().encode(_msgSigCanonV2(msg, await _msgFileHashHex(msg)));
+    const signAlg = _sigAlgName === 'ECDSA-P256' ? {name:'ECDSA', hash:'SHA-256'} : 'Ed25519';
+    const sig = await crypto.subtle.sign(signAlg, kp.privateKey, enc);
+    return _b64(sig);
+  }catch(e){
+    console.warn('[SEC] Mesaj v2 imzası oluşturulamadı, yalnızca v1 ile gönderilecek:', e);
+    return null;
+  }
+}
+// [sig2] sig2 varsa (v2: dosya içeriği + replyTo dahil) YALNIZCA o doğrulanır; yoksa eski v1 yolu.
+// msg._sigV = hangi sürümün doğrulandığı (2 = tam kapsam, 1 = kısmi kapsam).
 async function _verifyMessageSig(fromUserId, msg){
-  if(!msg || !msg.sig) return null;
+  if(!msg || (!msg.sig && !msg.sig2)) return null;
   const entry = _peerSigningKeys[fromUserId];
   if(!entry) return null;
   try{
     const verifyAlg = entry.alg==='ECDSA-P256' ? {name:'ECDSA', hash:'SHA-256'} : 'Ed25519';
+    if(msg.sig2){
+      const enc2 = new TextEncoder().encode(_msgSigCanonV2(msg, await _msgFileHashHex(msg)));
+      msg._sigV = 2;
+      return await crypto.subtle.verify(verifyAlg, entry.key, _u8(msg.sig2), enc2);
+    }
     const enc = new TextEncoder().encode(_msgSigCanon(msg));
+    msg._sigV = 1;
     return await crypto.subtle.verify(verifyAlg, entry.key, _u8(msg.sig), enc);
   }catch(e){ return false; }
 }
@@ -2383,6 +2403,11 @@ async function broadcast(p, qos=0){
   if((p.type==='private_msg'||p.type==='group_msg') && p.msg && !p.msg.sig && ME){
     const _sig = await _signMessageContent(p.msg);
     if(_sig) p.msg.sig = _sig;
+  }
+  // [sig2] v2 imza (dosya içeriği + replyTo dahil) — v1 `sig` eski istemciler için aynen kalır.
+  if((p.type==='private_msg'||p.type==='group_msg') && p.msg && !p.msg.sig2 && ME){
+    const _sig2 = await _signMessageContentV2(p.msg);
+    if(_sig2) p.msg.sig2 = _sig2;
   }
   if(_RELIABLE_TYPES.includes(p.type)) qos=Math.max(qos,1);
   const targetUser = p.to;

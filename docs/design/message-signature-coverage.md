@@ -1,8 +1,10 @@
 # Design note: what a chat message signature covers
 
-Status: proposal, nothing implemented. Written after adding `tests/protocol.test.js`, which pins today's behavior.
+Status: **Option A implemented** (`sig2`). Written after adding `tests/protocol.test.js`, which pins behavior. Still open: the local reply lookup and flagging a missing `sig2` from peers known to send it.
 
-## Today
+## Before the change
+
+The sections below describe the v1 behavior that motivated the change. Implementation: `_msgSigCanonV2`, `_msgFileHashHex` in `crypto.js`; `_signMessageContentV2`, `_verifyMessageSig` and the `broadcast()` hook in `app.js`; tests in `tests/protocol.test.js` and `tests/e2e.test.js`.
 
 `broadcast()` signs every `private_msg` and `group_msg` once with the sender's identity key (`_signMessageContent`) and stores the result in `msg.sig`. Receivers call `_verifyMessageSig` and show "signature could not be verified" only when a signature exists and is wrong. No signature, or no known key, is silent.
 

@@ -50,3 +50,28 @@ function _msgSigCanon(msg){
 
 const _b64 = b => btoa(String.fromCharCode(...new Uint8Array(b)));
 const _u8  = s => new Uint8Array([...atob(s)].map(c=>c.charCodeAt(0)));
+
+// ── [sig2] Mesaj imzası v2 ──────────────────────────────────────────
+// v1 (_msgSigCanon) alanları '|' ile birleştirir ve fileData/replyTo'yu kapsamaz.
+// v2: JSON dizisi (belirsizlik yok) + dosya içeriğinin SHA-256 özeti + replyTo.
+// v1 imzası (msg.sig) eski istemciler için DEĞİŞMEDEN kalır; v2 msg.sig2 alanında gider.
+// Bkz. docs/design/message-signature-coverage.md
+async function _sha256Hex(str){
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+  return Array.from(new Uint8Array(d), b=>b.toString(16).padStart(2,'0')).join('');
+}
+async function _msgFileHashHex(msg){
+  return (msg && typeof msg.fileData === 'string' && msg.fileData) ? _sha256Hex(msg.fileData) : '';
+}
+function _msgSigCanonV2(msg, fileHashHex){
+  const s = v => (typeof v === 'string' ? v : '');
+  const rt = (msg.replyTo && typeof msg.replyTo === 'object')
+    ? [s(msg.replyTo.id), s(msg.replyTo.from), s(msg.replyTo.text)] : null;
+  return JSON.stringify([
+    'oc-msg-sig-v2',
+    msg.id||'', msg.from||'', msg.text||'', msg.time||'', msg.fileType||'', msg.fileName||'',
+    (typeof msg.fileSize === 'number' && isFinite(msg.fileSize)) ? msg.fileSize : null,
+    fileHashHex || '',
+    rt,
+  ]);
+}
