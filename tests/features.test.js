@@ -231,3 +231,52 @@ test('enrichWithLinkPreview attaches the preview to the message and tells the pe
   await api.enrichWithLinkPreview('m1', 'again https://youtu.be/dQw4w9WgXcQ', 'ali_bob');
   assert.strictEqual(env.calls.broadcast.length, n, 'no link or already enriched => nothing sent');
 });
+
+// ───────── screenshare.js ─────────
+test('screen share quality: viewer count caps, profile order and clamping', () => {
+  const { api } = sandbox(['_viewerCountCap', '_profIdx', '_lowerProf', '_qualityLabel', 'SCREEN_QUALITY_ORDER', 'SCREEN_QUALITY_PROFILES']);
+  const cap = [[0, '4k'], [1, '4k'], [2, '2k'], [3, '2k'], [4, '1080p+'], [6, '1080p+'], [7, '1080p'], [50, '1080p']];
+  for (const [n, want] of cap) assert.strictEqual(api._viewerCountCap(n), want, 'viewers=' + n);
+  assert.strictEqual(api._lowerProf('4k'), '2k');
+  assert.strictEqual(api._lowerProf('720p'), '720p', 'cannot go lower than the lowest profile');
+  assert.strictEqual(api._profIdx('1080p'), 3);
+  assert.strictEqual(api._qualityLabel('auto'), 'Otomatik');
+  assert.strictEqual(api._qualityLabel('2k'), '2K');
+  // profile table and order list must agree, and quality must strictly decrease along the list
+  const order = J(api.SCREEN_QUALITY_ORDER), prof = J(api.SCREEN_QUALITY_PROFILES);
+  assert.deepStrictEqual([...order].sort(), Object.keys(prof).sort());
+  for (let i = 1; i < order.length; i++) assert.ok(prof[order[i]].bitrate < prof[order[i - 1]].bitrate, `${order[i]} should use less bitrate than ${order[i - 1]}`);
+});
+
+function bitrateEnv({ rtt = 0, loss = false, conns = 1 } = {}) {
+  const applied = [], toasts = [];
+  const mk = () => ({ getStats: async () => new Map([
+    ['cp', { type: 'candidate-pair', state: 'succeeded', currentRoundTripTime: rtt / 1000 }],
+    ['out', { type: 'outbound-rtp', kind: 'video', packetsSent: 100, packetsLost: loss ? 40 : 0 }],
+  ]) });
+  const list = Array.from({ length: conns }, mk);
+  const g = { pc: list[0] || null, groupCallPeers: Object.fromEntries(list.slice(1).map((p, i) => ['u' + i, { pc: p }])),
+    showToast: (...a) => toasts.push(a), console: { log() {}, warn() {} } };
+  const { api, ctx, run } = sandbox(['_checkBitrate'], g);
+  ctx._applyBitrate = async (c, p) => { applied.push(p); };
+  return { api, ctx, run, applied, toasts };
+}
+test('_checkBitrate: picks high / medium / low from RTT and packet loss', async () => {
+  for (const [opts, want] of [[{ rtt: 50 }, 'high'], [{ rtt: 200 }, 'medium'], [{ rtt: 500 }, 'low'], [{ rtt: 50, loss: true }, 'low']]) {
+    const e = bitrateEnv(opts);
+    await e.api._checkBitrate();
+    assert.strictEqual(e.run('_brProfile'), want, JSON.stringify(opts));
+    assert.strictEqual(e.applied.length, want === 'high' ? 0 : 1, 'applies only when the profile changes');
+  }
+});
+test('_checkBitrate: applies to every connection, announces a change once, resets without connections', async () => {
+  const e = bitrateEnv({ rtt: 500, conns: 3 });
+  await e.api._checkBitrate();
+  assert.deepStrictEqual(J(e.applied), ['low', 'low', 'low']);
+  assert.strictEqual(e.toasts.length, 1);
+  await e.api._checkBitrate();
+  assert.strictEqual(e.toasts.length, 1, 'no repeat toast when the profile did not change');
+  const none = bitrateEnv({ conns: 0 }); none.run('_brStats.prevBytes = 99');
+  await none.api._checkBitrate();
+  assert.strictEqual(none.run('_brStats.prevBytes'), 0, 'stats reset when there is no connection');
+});

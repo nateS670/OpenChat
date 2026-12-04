@@ -65,6 +65,8 @@ function sandbox(names, globals = {}) {
   // top-level function/const declarations become properties via var-hoisting trick: wrap in an object
   const code = names.map(extract).join('\n') + '\n;this.__api = {' + orig.join(',') + '};';
   vm.runInContext(code, ctx);
-  return { ctx, api: ctx.__api };
+  // top level let/const are not properties of the context; run() evaluates an expression inside it
+  const run = code => vm.runInContext(code, ctx);
+  return { ctx, api: ctx.__api, run };
 }
 module.exports = { extract, sandbox };

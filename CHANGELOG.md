@@ -11,7 +11,7 @@
 ### Tooling
 - Pure helpers (HTML escaping, URL sanitizers, base64/hex, key fingerprint) moved verbatim from `app.js` to `utils.js` and unit tested.
 - Stateless crypto helpers (base64, PBKDF2 hash, constant time compare, signature canonical forms) moved to `crypto.js`.
-- Sounds, polls, GIF sending and link previews moved verbatim from `app.js` to `sounds.js`, `polls.js`, `gif.js` and `linkpreview.js` (about 300 lines) with behavior tests.
+- Sounds, polls, GIF sending, link previews and screen share quality/bitrate control moved verbatim from `app.js` to `sounds.js`, `polls.js`, `gif.js`, `linkpreview.js` and `screenshare.js` with behavior tests.
 - Two peer WebRTC call test (`tests/call.test.js`): two real browser pages place a call through the real app code; mutation checks confirm it catches the old one way video bug and a missing busy reply.
 - API handler and middleware tests.
 - Protocol characterization tests (signatures v1/v2, AES-GCM wire format, PBKDF2, replay protection, identity pinning, passport verification) run against the real `app.js` functions.
