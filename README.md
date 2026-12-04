@@ -48,7 +48,8 @@ npm test                          # static checks + browser smoke tests
 
 - `npm run test:static` checks JavaScript syntax, SRI hashes (a stale hash makes browsers block a script), version consistency, English translations of the changelog, the CSP and obvious committed secrets. It also runs `tests/protocol.test.js` (message signatures v1 and v2, AES-GCM packets, PBKDF2, replay protection, identity pinning and passport verification, run against the real functions extracted from `app.js` with fixed vectors) and `tests/utils.test.js` (sanitizers and encoding helpers), `tests/features.test.js` (sounds, polls, GIFs and link previews) and `tests/api.test.js`, which exercises the serverless handlers and `middleware.js`: origin checks (including prefix spoofing), input limits, passport signing, tampering and expiry, bearer key checks and rate limiting.
 - `npm run test:e2e` starts a local static server and runs Chromium smoke tests: page load without errors, translations, call sounds, polls, mobile overflow and the 2/3/4 participant video grid.
-- Real multi device calls (WebRTC over a network) are not covered by automated tests; verify them manually after deploying.
+- `npm run test:call` opens two real Chromium pages that run the real app and place a WebRTC call to each other (only the signaling transport is replaced; media comes from fake devices). It checks connection and audio both ways, camera video both ways, the screen share stage, hanging up (exactly one "call ended" message per side), calling again right away, the busy reply and rejecting a call.
+- Calls over a real network (NAT, TURN servers, real cameras and microphones) are not covered; verify them manually after deploying.
 - After editing `i18n.js` or `mqtt.min.js`, regenerate the `integrity` value in `index.html`: `openssl dgst -sha384 -binary i18n.js | openssl base64 -A`.
 
 CI runs the same commands on every push (`.github/workflows/ci.yml`).

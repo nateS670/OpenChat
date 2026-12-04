@@ -106,6 +106,25 @@ async function check(name, fn) {
     assert.ok(out[1].text.includes('carol: unknown quote') && out[1].unverified && /not found on this device/.test(out[1].title), JSON.stringify(out[1]));
   });
 
+  await check('group call ending: no "call ended" spam when idle, one message when active, none for late grp_end', async () => {
+    const r = await en.page.evaluate(async () => {
+      ME = { user_id: 'ali' };
+      const db = getDB(); db.users = db.users || {}; db.groups = { g1: { id: 'g1', name: 'Team', members: ['ali', 'bora', 'cem'] } }; db.messages = {}; saveDB(db);
+      chatId = 'g1'; chatType = 'group';
+      const cnt = () => ((getDB().messages['g_g1']) || []).filter(m => m.sys).length;
+      for (let i = 0; i < 5; i++) endCall('Call ended');
+      for (const u of ['bora', 'cem', 'bora', 'cem']) await handleSig({ type: 'grp_end', to: 'ali', from: u, groupId: 'g1' });
+      const idle = cnt();
+      document.getElementById('callUI').classList.remove('hidden'); activeChatId = 'g1'; activeChatType = 'group';
+      callParticipants = new Set(['bora']); document.getElementById('callTime').innerText = '01:23';
+      for (let i = 0; i < 5; i++) endCall('Group call ended');
+      const afterEnd = cnt();
+      for (const u of ['bora', 'cem', 'bora', 'cem']) await handleSig({ type: 'grp_end', to: 'ali', from: u, groupId: 'g1' });
+      return { idle, afterEnd, afterLate: cnt() };
+    });
+    assert.deepStrictEqual(r, { idle: 0, afterEnd: 1, afterLate: 1 });
+  });
+
   // Video call grid: 2/3/4 participants must tile without overlapping.
   await check('video call grid tiles 2, 3 and 4 participants without overlap', async () => {
     const page = en.page;
