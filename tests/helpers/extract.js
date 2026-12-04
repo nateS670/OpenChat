@@ -6,6 +6,10 @@ const vm = require('vm');
 const { webcrypto } = require('crypto');
 
 const SRC = fs.readFileSync(path.join(__dirname, '..', '..', 'app.js'), 'utf8');
+// Modules loaded before app.js, in index.html order (vendor scripts and i18n excluded).
+const HTML = fs.readFileSync(path.join(__dirname, '..', '..', 'index.html'), 'utf8');
+const MODULE_FILES = [...HTML.matchAll(/<script src="([^"]+\.js)"[^>]*><\/script>/g)].map(m => m[1])
+  .filter(f => !/^(mqtt\.min|i18n|app|chat-summary)\.js$/.test(f));
 
 function skipString(s, i) { // returns index after the string/template/comment starting at i, or i if none
   const c = s[i];
@@ -53,7 +57,8 @@ function sandbox(names, globals = {}) {
   };
   vm.createContext(ctx);
   // utils.js and crypto.js provide helpers app.js expects as globals (loaded first, like in index.html)
-  const modules = ['utils.js', 'crypto.js'].map(f => fs.readFileSync(path.join(__dirname, '..', '..', f), 'utf8'));
+  const modules = MODULE_FILES.map(f => fs.readFileSync(path.join(__dirname, '..', '..', f), 'utf8'));
+  ctx.window = ctx; // some modules assign window.foo = ...
   modules.forEach(m => vm.runInContext(m, ctx));
   // names that now live in those modules are already defined; only extract the rest from app.js
   names = names.filter(n => !modules.some(m => new RegExp(`^(?:async )?function ${n}\\(|^const ${n}\\s*=`, 'm').test(m)));

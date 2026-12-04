@@ -1,0 +1,233 @@
+// Behavior tests for feature modules split out of app.js (sounds, polls, gif, link preview).
+// The real module code runs in a sandbox with stubbed browser/app globals.
+const test = require('node:test');
+const assert = require('node:assert');
+const { sandbox } = require('./helpers/extract');
+
+// ───────── helpers ─────────
+// Objects created inside the sandbox have another realm's prototypes; compare them as plain JSON.
+const J = x => JSON.parse(JSON.stringify(x));
+function makeDOM() {
+  const els = {};
+  const el = id => els[id] || (els[id] = { id, value: '', style: {}, innerHTML: '', textContent: '', _cls: new Set(),
+    classList: { add(c) { els[id]._cls.add(c); }, remove(c) { els[id]._cls.delete(c); } },
+    focus() {}, appendChild(c) { (els[id].children = els[id].children || []).push(c); },
+    querySelectorAll: () => els[id].rows || [] });
+  return { $: el, els };
+}
+function appEnv(over = {}) {
+  const calls = { broadcast: [], toasts: [], saved: 0, rendered: 0, sent: [] };
+  const db = { messages: {}, groups: { g1: { members: ['ali', 'bob', 'cem'] } }, users: {} };
+  const dom = makeDOM();
+  const g = {
+    ME: { user_id: 'ali' }, chatId: 'bob', chatType: 'private', isDeafened: false,
+    $: dom.$, getDB: () => db, saveDB: () => { calls.saved++; }, renderChat: () => { calls.rendered++; },
+    broadcast: m => { calls.broadcast.push(m); }, showToast: (...a) => calls.toasts.push(a),
+    uid: (() => { let n = 0; return () => 'id' + (++n); })(), gt: () => '10:00', _sessionFiles: new Map(),
+    escHtml: undefined, ...over,
+  };
+  return { g, calls, db, dom };
+}
+
+// ───────── sounds.js ─────────
+function audioStub() {
+  const log = { contexts: 0, osc: [], resumed: 0, closed: 0 };
+  class AC {
+    constructor() { log.contexts++; this.state = 'running'; this.currentTime = 0; this.destination = {}; }
+    resume() { log.resumed++; return Promise.resolve(); }
+    close() { log.closed++; }
+    createGain() { return { gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {} }; }
+    createOscillator() { const o = { type: '', freq: [], frequency: { setValueAtTime: (f) => o.freq.push(f) }, connect() {}, start() {}, stop() {} }; log.osc.push(o); return o; }
+  }
+  return { AC, log };
+}
+
+test('playCallSfx: join rises (C5 to G5, sine), leave falls (D5 to G4, triangle)', () => {
+  const { AC, log } = audioStub();
+  const { api } = sandbox(['playCallSfx', 'isSilentMode'], { AudioContext: AC, isDeafened: false, myStatus: 'online' });
+  api.playCallSfx('join');
+  assert.deepStrictEqual(J(log.osc.map(o => [o.type, o.freq[0]])), [['sine', 523.25], ['sine', 783.99]]);
+  log.osc.length = 0;
+  api.playCallSfx('leave');
+  assert.deepStrictEqual(J(log.osc.map(o => [o.type, o.freq[0]])), [['triangle', 587.33], ['triangle', 392]]);
+});
+
+test('playCallSfx: silent while busy/dnd/away or deafened, and shares one AudioContext', () => {
+  const { AC, log } = audioStub();
+  const { api, ctx } = sandbox(['playCallSfx', 'isSilentMode'], { AudioContext: AC, isDeafened: false, myStatus: 'online' });
+  for (const s of ['busy', 'dnd', 'away']) { ctx.myStatus = s; api.playCallSfx('join'); }
+  ctx.myStatus = 'online'; ctx.isDeafened = true; api.playCallSfx('join');
+  assert.strictEqual(log.contexts, 0, 'no audio created when silenced');
+  ctx.isDeafened = false;
+  api.playCallSfx('join'); api.playCallSfx('leave'); api.playCallSfx('join');
+  assert.strictEqual(log.contexts, 1, 'a single shared AudioContext');
+});
+
+test('playCallSfx / playSound never throw without Web Audio', () => {
+  const { api } = sandbox(['playCallSfx', 'playSound', '_playMsgSound', 'isSilentMode'], { isDeafened: false, myStatus: 'online' });
+  assert.doesNotThrow(() => { api.playCallSfx('join'); api.playSound('msg'); api.playSound('call'); api._playMsgSound(); });
+});
+
+test('playSound: message and call tones; message sound closes its context', async () => {
+  const { AC, log } = audioStub();
+  const { api } = sandbox(['playSound', '_playMsgSound'], { AudioContext: AC, setTimeout: f => f() });
+  api.playSound('msg'); assert.strictEqual(log.osc.at(-1).freq[0], 880);
+  api.playSound('call'); assert.strictEqual(log.osc.at(-1).freq[0], 440);
+  api._playMsgSound(); assert.strictEqual(log.closed, 1);
+});
+
+// ───────── polls.js ─────────
+test('_sanitizePollMsg normalizes incoming polls', () => {
+  const { api } = sandbox(['_sanitizePollMsg']);
+  const clean = m => { api._sanitizePollMsg(m); return m; };
+  const many = Array.from({ length: 12 }, (_, i) => ({ text: 'o' + i, voters: ['x', 'y'] }));
+  const m = clean({ type: 'poll', poll: { question: 'q'.repeat(300), options: many } });
+  assert.strictEqual(m.poll.options.length, 8, 'max 8 options');
+  assert.strictEqual(m.poll.question.length, 200);
+  assert.ok(m.poll.options.every(o => o.voters.length === 0), 'pre-filled votes are dropped');
+  assert.strictEqual(clean({ type: 'poll', poll: { question: 'q', options: [{ text: 'a'.repeat(300) }, { text: 'b' }] } }).poll.options[0].text.length, 100);
+  assert.strictEqual(clean({ type: 'poll', poll: { question: 'q', options: [{ text: 'only' }] } }).type, undefined, '<2 options is not a poll');
+  assert.strictEqual(clean({ type: 'poll', poll: { question: 'q', options: [{ text: '' }, { text: 'b' }] } }).poll, undefined, 'empty option texts are filtered');
+  assert.strictEqual(clean({ type: 'poll', poll: { question: 5, options: [] } }).type, undefined);
+  assert.strictEqual(clean({ type: 'text', poll: { question: 'x', options: [] } }).poll, undefined, 'poll field on a normal message is removed');
+  assert.doesNotThrow(() => { api._sanitizePollMsg(null); api._sanitizePollMsg('x'); });
+});
+
+test('renderPollHTML escapes content and shows results only after voting', () => {
+  const { g } = appEnv();
+  const { api } = sandbox(['renderPollHTML'], g);
+  const poll = { question: '<img src=x onerror=1>', options: [{ text: '"a"', voters: ['bob'] }, { text: '<b>b</b>', voters: [] }] };
+  const before = api.renderPollHTML({ id: 'p1', poll }, false);
+  assert.ok(!/<img|<b>b/.test(before), 'no raw markup');
+  assert.ok(before.includes('oy vermek için tıkla'));
+  assert.ok(before.includes('data-act="castVote"') && before.includes('data-a="p1"'));
+  const mine = { ...poll, options: [{ text: 'a', voters: ['bob'] }, { text: 'b', voters: ['ali'] }] };
+  const after = api.renderPollHTML({ id: 'p1', poll: mine }, false);
+  assert.ok(after.includes('50%') && after.includes('✓') && !after.includes('oy vermek için tıkla'));
+  assert.ok(api.renderPollHTML({ id: 'p2', text: 'x<y' }, false).includes('x&lt;y'), 'fallback without poll data');
+});
+
+function pollDb(env) {
+  env.db.messages.ali_bob = [{ id: 'p1', type: 'poll', poll: { question: 'q', options: [{ text: 'a', voters: [] }, { text: 'b', voters: ['bob'] }] } }];
+  env.db.messages.g_g1 = [{ id: 'p2', type: 'poll', poll: { question: 'q', options: [{ text: 'a', voters: [] }, { text: 'b', voters: [] }] } }];
+}
+test('castVote: vote, switch, unvote, and broadcast to the right peers', () => {
+  const env = appEnv(); pollDb(env);
+  const { ctx } = sandbox(['castVote'].slice(0, 0), env.g); // load modules into a context
+  const poll = () => env.db.messages.ali_bob[0].poll.options.map(o => o.voters.join(','));
+  ctx.castVote('p1', 0);
+  assert.deepStrictEqual(J(poll()), ['ali', 'bob']);
+  assert.deepStrictEqual(J(env.calls.broadcast.at(-1)), { type: 'poll_vote', pollId: 'p1', optIdx: 0, to: 'bob', from: 'ali' });
+  ctx.castVote('p1', 1);
+  assert.deepStrictEqual(J(poll()), ['', 'bob,ali'], 'switching moves the vote');
+  ctx.castVote('p1', 1);
+  assert.deepStrictEqual(J(poll()), ['', 'bob'], 'same option again removes the vote');
+  assert.strictEqual(env.calls.broadcast.at(-1).optIdx, -1);
+  const n = env.calls.broadcast.length;
+  ctx.castVote('p1', 9); ctx.castVote('p1', 'x'); ctx.castVote('nope', 0); ctx.castVote('p1', -1);
+  assert.strictEqual(env.calls.broadcast.length, n, 'invalid votes are ignored');
+  assert.ok(env.calls.saved >= 3 && env.calls.rendered >= 3);
+});
+
+test('castVote in a group notifies every other member and never sends the field "msgId"', () => {
+  const env = appEnv({ chatId: 'g1', chatType: 'group' }); pollDb(env);
+  const { ctx } = sandbox([], env.g);
+  ctx.castVote('p2', 1);
+  assert.deepStrictEqual(J(env.calls.broadcast.map(b => b.to).sort()), ['bob', 'cem']);
+  assert.ok(env.calls.broadcast.every(b => b.type === 'poll_vote' && b.pollId === 'p2' && b.groupId === 'g1' && !('msgId' in b)),
+    'regression: broadcast() dedupes on msgId, which swallowed later votes');
+});
+
+test('submitPoll validates input and sends a poll message', () => {
+  const env = appEnv();
+  const { ctx } = sandbox([], env.g);
+  ctx.closePollModal = () => {};
+  env.dom.$('pollQuestion').value = '  ';
+  ctx.submitPoll(); assert.strictEqual(env.calls.toasts.at(-1)[1], 'Soru giriniz.');
+  env.dom.$('pollQuestion').value = 'Pizza?';
+  env.dom.els.pollOptions = { querySelectorAll: () => [{ value: 'evet' }, { value: ' ' }], classList: { add() {} }, innerHTML: '' };
+  ctx.submitPoll(); assert.strictEqual(env.calls.toasts.at(-1)[1], 'En az 2 seçenek gerekli.');
+  env.dom.els.pollOptions.querySelectorAll = () => [{ value: 'evet' }, { value: 'hayır' }];
+  ctx.submitPoll();
+  const sent = env.calls.broadcast.at(-1);
+  assert.strictEqual(sent.type, 'private_msg'); assert.strictEqual(sent.to, 'bob');
+  assert.strictEqual(sent.msg.type, 'poll'); assert.strictEqual(sent.msg.text, '📊 Pizza?');
+  assert.deepStrictEqual(J(sent.msg.poll.options.map(o => o.text)), ['evet', 'hayır']);
+  assert.strictEqual(env.db.messages.ali_bob.length, 1);
+});
+
+// ───────── gif.js ─────────
+test('submitGifUrl: validates, normalizes page links, and only sends trusted GIFs', () => {
+  const env = appEnv();
+  const { ctx } = sandbox([], env.g);
+  const sent = []; ctx.sendGif = u => sent.push(u); let closed = 0; ctx.closeGifModal = () => closed++;
+  const submit = v => { env.dom.$('gifUrlInput').value = v; ctx.submitGifUrl(); return env.calls.toasts.at(-1); };
+  assert.strictEqual(submit('   ')[0], 'Hata');
+  assert.strictEqual(submit('https://tenor.com/view/foo-123')[0], 'Tenor Bağlantısı');
+  assert.strictEqual(submit('https://evil.example/a.gif')[0], 'Hata');
+  assert.strictEqual(submit('http://media.tenor.com/a.gif')[0], 'Hata', 'plain http rejected');
+  assert.deepStrictEqual(J(sent), []);
+  submit('https://giphy.com/gifs/funny-AbC123xyz');
+  assert.deepStrictEqual(J(sent), ['https://media.giphy.com/media/AbC123xyz/giphy.gif']);
+  submit('https://media.tenor.com/x/y.gif');
+  assert.strictEqual(sent.at(-1), 'https://media.tenor.com/x/y.gif'); assert.strictEqual(closed, 2);
+});
+
+test('sendGif: small trusted URLs persist, data URLs stay session only, group fan-out', () => {
+  const env = appEnv();
+  const { ctx } = sandbox([], env.g);
+  ctx.sendGif('https://media.tenor.com/x/y.gif');
+  assert.strictEqual(env.db.messages.ali_bob[0].fileData, 'https://media.tenor.com/x/y.gif', 'persisted as a real URL, not __session__');
+  assert.strictEqual(env.calls.broadcast.at(-1).msg.fileType, 'gif');
+  ctx.sendGif('data:image/gif;base64,R0lGODlh');
+  assert.ok(env.db.messages.ali_bob[1].fileData.startsWith('__session__'), 'data URL is kept in session memory only');
+  assert.strictEqual(env.g._sessionFiles.size, 2);
+  const g2 = appEnv({ chatId: 'g1', chatType: 'group' });
+  sandbox([], g2.g).ctx.sendGif('https://i.imgur.com/a.gif');
+  assert.deepStrictEqual(J(g2.calls.broadcast.map(b => [b.type, b.to]).sort()), [['group_msg', 'bob'], ['group_msg', 'cem']]);
+  const none = appEnv({ chatId: null }); sandbox([], none.g).ctx.sendGif('https://i.imgur.com/a.gif');
+  assert.strictEqual(none.calls.broadcast.length, 0, 'no chat selected => nothing sent');
+});
+
+// ───────── linkpreview.js ─────────
+test('extractYoutubeId recognizes watch, shorts, embed, live and youtu.be links only', () => {
+  const { api } = sandbox(['extractYoutubeId']);
+  const id = 'dQw4w9WgXcQ';
+  for (const u of [`https://www.youtube.com/watch?v=${id}`, `https://youtube.com/watch?list=x&v=${id}`, `https://youtu.be/${id}`, `https://www.youtube.com/shorts/${id}`, `https://www.youtube.com/embed/${id}`, `https://www.youtube.com/live/${id}`])
+    assert.strictEqual(api.extractYoutubeId(u), id, u);
+  for (const u of ['https://example.com/watch?v=' + id, 'https://www.youtube.com/', 'https://youtu.be/short', 'not a url'])
+    assert.strictEqual(api.extractYoutubeId(u), null, u);
+});
+
+test('fetchLinkPreview: YouTube uses oEmbed with a fixed thumbnail and results are cached', async () => {
+  let fetches = 0;
+  const { api } = sandbox(['fetchLinkPreview', 'extractYoutubeId', 'fetchYoutubeOEmbed'], {
+    fetch: async () => { fetches++; return { ok: true, json: async () => ({ title: 'Video', author_name: 'Kanal' }) }; },
+    AbortSignal: { timeout: () => undefined },
+  });
+  const url = 'https://youtu.be/dQw4w9WgXcQ';
+  const a = await api.fetchLinkPreview(url), b = await api.fetchLinkPreview(url);
+  assert.deepStrictEqual(J({ type: a.type, title: a.title, author: a.author, thumb: a.thumb }), { type: 'youtube', title: 'Video', author: 'Kanal', thumb: 'https://img.youtube.com/vi/dQw4w9WgXcQ/hqdefault.jpg' });
+  assert.strictEqual(a, b); assert.strictEqual(fetches, 1, 'second call served from cache');
+});
+
+test('fetchLinkPreview: oEmbed failure falls back to a generic YouTube title; page failures return null', async () => {
+  const bad = { fetch: async () => { throw new Error('blocked by CSP'); }, AbortSignal: { timeout: () => undefined } };
+  const { api } = sandbox(['fetchLinkPreview', 'extractYoutubeId', 'fetchYoutubeOEmbed'], bad);
+  assert.strictEqual((await api.fetchLinkPreview('https://youtu.be/dQw4w9WgXcQ')).title, 'YouTube Video');
+  assert.strictEqual(await api.fetchLinkPreview('https://example.com/some/long/page'), null);
+});
+
+test('enrichWithLinkPreview attaches the preview to the message and tells the peer', async () => {
+  const env = appEnv(); env.db.messages.ali_bob = [{ id: 'm1', from: 'ali', text: 'bak https://youtu.be/dQw4w9WgXcQ' }];
+  Object.assign(env.g, { fetch: async () => ({ ok: true, json: async () => ({ title: 'T' }) }), AbortSignal: { timeout: () => undefined } });
+  const { api } = sandbox(['enrichWithLinkPreview', 'fetchLinkPreview', 'extractYoutubeId', 'fetchYoutubeOEmbed'], env.g);
+  await api.enrichWithLinkPreview('m1', env.db.messages.ali_bob[0].text, 'ali_bob');
+  assert.strictEqual(env.db.messages.ali_bob[0].linkPreview.type, 'youtube');
+  assert.strictEqual(env.calls.broadcast.at(-1).type, 'link_preview_update');
+  assert.strictEqual(env.calls.broadcast.at(-1).to, 'bob');
+  const n = env.calls.broadcast.length;
+  await api.enrichWithLinkPreview('m1', 'no link here', 'ali_bob');
+  await api.enrichWithLinkPreview('m1', 'again https://youtu.be/dQw4w9WgXcQ', 'ali_bob');
+  assert.strictEqual(env.calls.broadcast.length, n, 'no link or already enriched => nothing sent');
+});

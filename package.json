@@ -5,8 +5,8 @@
   "description": "Browser based peer to peer chat (WebRTC + MQTT signaling + browser crypto).",
   "license": "MIT",
   "scripts": {
-    "test": "node --test tests/static.test.js tests/api.test.js tests/utils.test.js tests/protocol.test.js && node tests/e2e.test.js",
-    "test:static": "node --test tests/static.test.js tests/api.test.js tests/utils.test.js tests/protocol.test.js",
+    "test": "node --test tests/static.test.js tests/api.test.js tests/utils.test.js tests/protocol.test.js tests/features.test.js && node tests/e2e.test.js",
+    "test:static": "node --test tests/static.test.js tests/api.test.js tests/utils.test.js tests/protocol.test.js tests/features.test.js",
     "test:e2e": "node tests/e2e.test.js",
     "serve": "node tests/serve.js 8080"
   },
