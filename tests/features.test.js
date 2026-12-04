@@ -280,3 +280,66 @@ test('_checkBitrate: applies to every connection, announces a change once, reset
   await none.api._checkBitrate();
   assert.strictEqual(none.run('_brStats.prevBytes'), 0, 'stats reset when there is no connection');
 });
+
+// ───────── audio.js ─────────
+function micTrack(state = 'live') { const t = { readyState: state, stopped: 0, stop() { t.stopped++; t.readyState = 'ended'; } }; return t; }
+function micStream(...tracks) { return { getAudioTracks: () => tracks }; }
+
+async function permResult(state) {
+  const overlay = { style: {}, remove() { overlay.removed = true; }, querySelector: () => ({ set onclick(f) { overlay.ok = f; } }) };
+  const doc = { createElement: () => overlay, body: { appendChild() { overlay.shown = true; } } };
+  const nav = { permissions: state === 'throws' ? { query: async () => { throw new Error('unsupported'); } } : { query: async () => ({ state }) } };
+  const { api } = sandbox(['_ensureMicPermForCall'], { navigator: nav, document: doc });
+  const p = api._ensureMicPermForCall();
+  if (state === 'denied') { await new Promise(r => setImmediate(r)); overlay.ok(); }
+  return { result: await p, overlay };
+}
+test('_ensureMicPermForCall: granted, prompt and missing Permissions API continue; denied shows help and blocks the call', async () => {
+  for (const s of ['granted', 'prompt', 'throws']) { const r = await permResult(s); assert.strictEqual(r.result, true, s); assert.ok(!r.overlay.shown, s + ' must not show the denied dialog'); }
+  const d = await permResult('denied');
+  assert.strictEqual(d.result, false); assert.ok(d.overlay.shown && d.overlay.removed, 'help dialog shown, then removed after OK');
+  assert.ok(/Mikrofon İzni Gerekli/.test(d.overlay.innerHTML));
+});
+
+test('getMicStream reuses a live microphone stream and replaces a dead one', async () => {
+  const live = micStream(micTrack('live')), dead = micStream(micTrack('ended')), fresh = micStream(micTrack('live'));
+  const raw = []; 
+  const { api, ctx, run } = sandbox(['getMicStream'], {});
+  ctx.buildAudioChain = async s => ({ built: s });
+  ctx.getRawMicStream = async () => { raw.push(1); return fresh; };
+  run('_persistentRawStream = null');
+  ctx.__live = live; run('_persistentRawStream = __live');
+  const a = await api.getMicStream();
+  assert.strictEqual(raw.length, 0, 'no new permission prompt / device open while the stream is live');
+  assert.strictEqual(a.built, live);
+  ctx.__dead = dead; run('_persistentRawStream = __dead');
+  const b = await api.getMicStream();
+  assert.strictEqual(raw.length, 1); assert.strictEqual(b.built, fresh);
+  assert.strictEqual(dead.getAudioTracks()[0].stopped, 1, 'dead stream tracks are stopped');
+  assert.strictEqual(run('_persistentRawStream === __dead'), false);
+});
+
+test('_stopMicStream stops every track and clears the stream (microphone really turns off)', () => {
+  const t1 = micTrack(), t2 = micTrack();
+  const { api, ctx, run } = sandbox(['_stopMicStream'], {});
+  ctx.__s = micStream(t1, t2); run('_persistentRawStream = __s');
+  api._stopMicStream();
+  assert.deepStrictEqual([t1.stopped, t2.stopped], [1, 1]);
+  assert.strictEqual(run('_persistentRawStream'), null);
+  assert.doesNotThrow(() => api._stopMicStream(), 'second call is a no-op');
+});
+
+test('wake lock: acquired for calls, released afterwards, skipped when unsupported', async () => {
+  const lock = { released: 0, release: async () => { lock.released++; } };
+  const nav = { wakeLock: { request: async kind => { lock.kind = kind; return lock; } } };
+  const doc = { visibilityState: 'visible', addEventListener() {} };
+  const { api, run } = sandbox(['_acquireWakeLock', '_releaseWakeLock'], { navigator: nav, document: doc });
+  await api._acquireWakeLock();
+  assert.strictEqual(lock.kind, 'screen'); assert.ok(run('_wakeLock') === lock);
+  await api._releaseWakeLock();
+  assert.strictEqual(lock.released, 1); assert.strictEqual(run('_wakeLock'), null);
+  await api._releaseWakeLock(); assert.strictEqual(lock.released, 1, 'release without a lock does nothing');
+  const none = sandbox(['_acquireWakeLock'], { navigator: {}, document: doc });
+  await assert.doesNotReject(none.api._acquireWakeLock());
+  assert.strictEqual(none.run('_wakeLock'), null);
+});
