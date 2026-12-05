@@ -424,3 +424,27 @@ test('audio keep alive: re-enables the live mic track when not muted and resumes
   assert.strictEqual(track.enabled, false, 'a muted microphone must stay disabled');
   ctx._stopAudioKeepAlive(); assert.strictEqual(timers[0], null);
 });
+
+// ───────── callvideo.js ─────────
+function gridEnv({ children = 2, hasVideo = true, hasScreen = false } = {}) {
+  const ui = { cls: new Set(hasScreen ? ['has-screen'] : []), classList: { toggle: (k, on) => { on ? ui.cls.add(k) : ui.cls.delete(k); }, contains: k => ui.cls.has(k) } };
+  const grid = { dataset: {}, children: { length: children }, querySelector: () => hasVideo ? {} : null };
+  const { api } = sandbox(['_syncVideoMode', '_isScreenFrom'], { $: id => id === 'callUI' ? ui : id === 'participantsGrid' ? grid : null });
+  return { api, ui, grid };
+}
+test('_syncVideoMode: video mode only with a camera on and no screen stage; tile count is capped at 9', () => {
+  let e = gridEnv({ children: 3 }); e.api._syncVideoMode();
+  assert.ok(e.ui.cls.has('video-mode')); assert.strictEqual(e.grid.dataset.n, '3');
+  e = gridEnv({ hasVideo: false }); e.api._syncVideoMode(); assert.ok(!e.ui.cls.has('video-mode'), 'avatars only => no video mode');
+  e = gridEnv({ hasScreen: true }); e.api._syncVideoMode(); assert.ok(!e.ui.cls.has('video-mode'), 'screen stage replaces the video grid');
+  e = gridEnv({ children: 14 }); e.api._syncVideoMode(); assert.strictEqual(e.grid.dataset.n, '9');
+  assert.doesNotThrow(() => sandbox(['_syncVideoMode'], { $: () => null }).api._syncVideoMode(), 'missing DOM is tolerated');
+});
+test('_isScreenFrom: only another participant who owns the screen share counts', () => {
+  const { api } = sandbox(['_isScreenFrom'], { ME: { user_id: 'ali' }, screenOwner: 'bora' });
+  assert.strictEqual(api._isScreenFrom('bora'), true);
+  assert.strictEqual(api._isScreenFrom('cem'), false);
+  const mine = sandbox(['_isScreenFrom'], { ME: { user_id: 'ali' }, screenOwner: 'ali' });
+  assert.strictEqual(mine.api._isScreenFrom('ali'), false, 'your own share is not shown as a remote stage');
+  assert.strictEqual(sandbox(['_isScreenFrom'], { ME: { user_id: 'ali' }, screenOwner: null }).api._isScreenFrom('bora'), false);
+});
