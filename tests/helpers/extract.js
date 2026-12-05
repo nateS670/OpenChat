@@ -60,6 +60,10 @@ function sandbox(names, globals = {}) {
   const modules = MODULE_FILES.map(f => fs.readFileSync(path.join(__dirname, '..', '..', f), 'utf8'));
   ctx.window = ctx; // some modules assign window.foo = ...
   modules.forEach(m => vm.runInContext(m, ctx));
+  // Names declared with let/const in a module shadow the injected sandbox globals; assign the injected
+  // values to those bindings (a plain property on ctx would be ignored by module code).
+  ctx.__inj = globals;
+  for (const k of Object.keys(globals)) { if (modules.some(m => new RegExp(`^(?:async )?function ${k}\\(`, 'm').test(m))) continue; try { vm.runInContext(`${k} = __inj[${JSON.stringify(k)}]`, ctx); } catch (e) { /* const or undeclared: ctx property is enough */ } }
   // names that now live in those modules are already defined; only extract the rest from app.js
   names = names.filter(n => !modules.some(m => new RegExp(`^(?:async )?function ${n}\\(|^const ${n}\\s*=`, 'm').test(m)));
   // top-level function/const declarations become properties via var-hoisting trick: wrap in an object

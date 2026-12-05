@@ -54,11 +54,11 @@ test('playCallSfx: join rises (C5 to G5, sine), leave falls (D5 to G4, triangle)
 
 test('playCallSfx: silent while busy/dnd/away or deafened, and shares one AudioContext', () => {
   const { AC, log } = audioStub();
-  const { api, ctx } = sandbox(['playCallSfx', 'isSilentMode'], { AudioContext: AC, isDeafened: false, myStatus: 'online' });
+  const { api, ctx, run } = sandbox(['playCallSfx', 'isSilentMode'], { AudioContext: AC, isDeafened: false, myStatus: 'online' });
   for (const s of ['busy', 'dnd', 'away']) { ctx.myStatus = s; api.playCallSfx('join'); }
-  ctx.myStatus = 'online'; ctx.isDeafened = true; api.playCallSfx('join');
+  ctx.myStatus = 'online'; run('isDeafened = true'); api.playCallSfx('join');
   assert.strictEqual(log.contexts, 0, 'no audio created when silenced');
-  ctx.isDeafened = false;
+  run('isDeafened = false');
   api.playCallSfx('join'); api.playCallSfx('leave'); api.playCallSfx('join');
   assert.strictEqual(log.contexts, 1, 'a single shared AudioContext');
 });
@@ -447,4 +447,42 @@ test('_isScreenFrom: only another participant who owns the screen share counts',
   const mine = sandbox(['_isScreenFrom'], { ME: { user_id: 'ali' }, screenOwner: 'ali' });
   assert.strictEqual(mine.api._isScreenFrom('ali'), false, 'your own share is not shown as a remote stage');
   assert.strictEqual(sandbox(['_isScreenFrom'], { ME: { user_id: 'ali' }, screenOwner: null }).api._isScreenFrom('bora'), false);
+});
+
+// ───────── calls.js ─────────
+test('_isCallActive: any call signal counts, DOM errors do not throw', () => {
+  const ui = hidden => ({ classList: { contains: () => hidden } });
+  const mk = (g = {}) => sandbox(['_isCallActive'], { callIv: null, pc: null, $: () => ui(true), groupCallPeers: {}, ...g });
+  assert.strictEqual(mk().api._isCallActive(), false, 'idle');
+  assert.strictEqual(mk({ pc: {} }).api._isCallActive(), true, '1:1 connection');
+  assert.strictEqual(mk({ callIv: 7 }).api._isCallActive(), true, 'timer running');
+  assert.strictEqual(mk({ $: () => ui(false) }).api._isCallActive(), true, 'call screen visible');
+  assert.strictEqual(mk({ groupCallPeers: { bora: {} } }).api._isCallActive(), true, 'group peer present');
+  const s = mk(); s.ctx.window._callStarting = true; assert.strictEqual(s.api._isCallActive(), true, 'call starting');
+  assert.strictEqual(mk({ $: () => { throw new Error('no dom'); } }).api._isCallActive(), false);
+});
+test('_meshComplete: only the smaller id offers; skips live, stale and non-member peers', () => {
+  const offers = [];
+  const live = { pc: { signalingState: 'stable', connectionState: 'connected' } };
+  const dead = { pc: { signalingState: 'stable', connectionState: 'failed' } };
+  const now = Date.now();
+  const mk = (me, gp) => {
+    const s = sandbox(['_isCallActive', '_meshComplete'], {
+      ME: { user_id: me }, ls: {}, callIv: 1, pc: null, $: () => ({ classList: { contains: () => true } }), groupCallPeers: gp,
+      activeChatType: 'group', activeChatId: 'g1', chatId: 'g1',
+      getDB: () => ({ groups: { g1: { members: ['bora', 'cem', 'deniz', 'eli', 'ali', 'zed'] } } }),
+    });
+    s.ctx.__offer = u => { offers.push(u); return Promise.resolve(); };
+    s.run('broadcastGroupCallOffer = __offer'); // a function declaration in calls.js, so replace the binding
+    s.run(`Object.assign(_grpActiveSenders, { g1: { bora: ${now}, cem: ${now}, deniz: ${now - 30000}, eli: ${now}, ali: ${now}, zed: ${now}, ghost: ${now} } })`);
+    return s;
+  };
+  mk('ali', { cem: live, eli: dead }).api._meshComplete('g1');
+  // ali < bora, cem(live, skipped), deniz(stale), eli(dead => re-offer), zed, ghost(not member); self skipped
+  assert.deepStrictEqual(offers.slice().sort(), ['bora', 'eli', 'zed']);
+  offers.length = 0; mk('cem', {}).api._meshComplete('g1');
+  assert.deepStrictEqual(offers, ['eli', 'zed'], 'cem only offers to larger ids (bora/ali are smaller => they offer)');
+  offers.length = 0; mk('ali', { bora: { pc: { signalingState: 'closed', connectionState: 'connected' } } }).api._meshComplete('g1');
+  assert.ok(offers.includes('bora'), 'a peer whose signaling is closed is offered again');
+  offers.length = 0; mk('ali', {}).api._meshComplete('other'); assert.deepStrictEqual(offers, [], 'other group ignored');
 });
