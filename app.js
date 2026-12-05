@@ -18,7 +18,7 @@ let _decryptedMsgCache = {}; // bellekteki çözülmüş mesajlar — getDB()/sa
 // hâli — render senkron olduğu için (crypto.subtle her zaman async) dosya
 // içeriği burada bellekte tutulur; localStorage'a HER ZAMAN şifreli yazılır.
 let _decryptedFileCache = new Map();
-const APP_VERSION = '3.8.1';
+const APP_VERSION = '3.8.2';
 const SES_KEY = 'shareview_ultra_session_v6';
 
 // ══════════════════════════════════════════════════════════════════
@@ -218,6 +218,14 @@ async function revealApp(){
 // (şu an için sadece nav rail'den elle açılıyor, otomatik açılmıyor).
 // ══════════════════════════════════════════════════════════════════
 const CHANGELOG_HTML = `
+<div style="margin-bottom:18px">
+  <div style="font-weight:800;color:var(--primary);font-size:14px;margin-bottom:6px">Sürüm 3.8.2</div>
+  <ul style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:5px">
+    <li>🔒 Güvenlik: Mesaj imzası artık dosya içeriğini, dosya boyutunu ve cevap alıntısını da kapsıyor — yolda değiştirilen bir mesaj doğrulamadan geçmiyor (eski sürümlerle uyumlu)</li>
+    <li>💬 Düzeltme: Cevap alıntısı artık gönderenin yazdığı metinden değil, cihazındaki asıl mesajdan gösteriliyor; bulunamayan alıntılar soluk ve "doğrulanamadı" notuyla işaretleniyor</li>
+    <li>🧱 Altyapı: Uygulama kodu daha küçük ve test edilebilir parçalara ayrıldı; otomatik testler (kimlik, mesaj imzası, arama, görüntü, depolama, güvenli çizim) eklendi — görünür bir değişiklik yok</li>
+  </ul>
+</div>
 <div style="margin-bottom:18px">
   <div style="font-weight:800;color:var(--primary);font-size:14px;margin-bottom:6px">Sürüm 3.8.1</div>
   <ul style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:5px">

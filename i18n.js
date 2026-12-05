@@ -86,6 +86,12 @@
     "sadece senin.": "yours alone.",
     "uçtan uca şifreli": "end-to-end encrypted",
     "Ayşe": "Ayse",
+    // ── 3.8.2 ──────────────────────────────────────────────────────
+    "Sürüm 3.8.2'de neler değişti": "What changed in version 3.8.2",
+    "Sürüm 3.8.2": "Version 3.8.2",
+    "🔒 Güvenlik: Mesaj imzası artık dosya içeriğini, dosya boyutunu ve cevap alıntısını da kapsıyor — yolda değiştirilen bir mesaj doğrulamadan geçmiyor (eski sürümlerle uyumlu)": "🔒 Security: The message signature now also covers the file content, file size and the reply quote — a message altered in transit fails verification (compatible with older versions)",
+    "💬 Düzeltme: Cevap alıntısı artık gönderenin yazdığı metinden değil, cihazındaki asıl mesajdan gösteriliyor; bulunamayan alıntılar soluk ve \"doğrulanamadı\" notuyla işaretleniyor": "💬 Fix: A reply quote is now taken from the original message on your device instead of the text the sender wrote; quotes that cannot be found are dimmed and marked \"could not be verified\"",
+    "🧱 Altyapı: Uygulama kodu daha küçük ve test edilebilir parçalara ayrıldı; otomatik testler (kimlik, mesaj imzası, arama, görüntü, depolama, güvenli çizim) eklendi — görünür bir değişiklik yok": "🧱 Under the hood: The app code was split into smaller, testable parts and automated tests (identity, message signature, calls, video, storage, safe rendering) were added — no visible change",
     // ── 3.8.1 (Yenilikler + yeni ekran metinleri) ──────────────────
     "Sürüm 3.8.1'de neler değişti": "What changed in version 3.8.1",
     "Sürüm 3.8.1": "Version 3.8.1",

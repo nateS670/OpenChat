@@ -1,7 +1,7 @@
 # OpenChat
 
 [![CI](https://github.com/nateS670/OpenChat/actions/workflows/ci.yml/badge.svg)](https://github.com/nateS670/OpenChat/actions/workflows/ci.yml)
-![Version](https://img.shields.io/badge/version-3.8.1_beta-blue)
+![Version](https://img.shields.io/badge/version-3.8.2_beta-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 OpenChat is an experimental browser based chat application built with WebRTC, MQTT signaling, and browser cryptography. It aims to send conversation traffic directly between connected peers and does not provide a central message history service.

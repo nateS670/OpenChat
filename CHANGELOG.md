@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.8.2 (beta)
 
 ### Security
 - Chat messages now carry a second signature, `sig2`, next to the existing `sig`. It covers the file content (SHA-256 of `fileData`), `fileSize`, the `replyTo` quote and uses an unambiguous encoding, closing three gaps of the v1 signature (see `docs/design/message-signature-coverage.md`). `sig` is unchanged, so older clients keep verifying messages and show no false warnings. Coverage is complete only between updated clients.

@@ -1,6 +1,6 @@
 {
   "name": "openchat",
-  "version": "3.8.1",
+  "version": "3.8.2",
   "private": true,
   "description": "Browser based peer to peer chat (WebRTC + MQTT signaling + browser crypto).",
   "license": "MIT",
