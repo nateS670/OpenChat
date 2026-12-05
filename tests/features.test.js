@@ -343,3 +343,84 @@ test('wake lock: acquired for calls, released afterwards, skipped when unsupport
   await assert.doesNotReject(none.api._acquireWakeLock());
   assert.strictEqual(none.run('_wakeLock'), null);
 });
+
+// ───────── speak.js ─────────
+function card() { const c = { cls: new Set(), title: '', classList: { toggle: (k, on) => { on ? c.cls.add(k) : c.cls.delete(k); } } }; return c; }
+test('_applySpeakUI lights the card above the speaking threshold and sizes the level bar', () => {
+  const cards = { pcard_bora: card() }, fill = { style: {} };
+  const { api } = sandbox(['_applySpeakUI'], { $: id => id === 'pvf_bora' ? fill : cards[id] || null, _SPEAK_THRESHOLD: 10 });
+  api._applySpeakUI('bora', 30); assert.ok(cards.pcard_bora.cls.has('speaking')); assert.strictEqual(fill.style.width, '90%');
+  api._applySpeakUI('bora', 10); assert.ok(!cards.pcard_bora.cls.has('speaking'), 'threshold itself is not speaking');
+  api._applySpeakUI('bora', 80); assert.strictEqual(fill.style.width, '100%', 'bar is capped at 100%');
+  assert.doesNotThrow(() => api._applySpeakUI('nobody', 50));
+});
+
+function volEnv({ deafened = false, peer } = {}) {
+  const badge = { textContent: '' }, c = card();
+  const g = { peerVolumes: {}, groupCallPeers: peer ? { bora: peer } : {}, isDeafened: deafened,
+    $: id => id === 'pcard_bora' ? c : null, document: { querySelector: () => badge } };
+  const { ctx, run } = sandbox([], g);
+  return { set: ctx.setPeerVol, badge, c, run };
+}
+test('setPeerVol: gain node volume, deafen, 150% boost and badge text', () => {
+  const gain = { gain: { value: 1 } };
+  let e = volEnv({ peer: { _gainNode: gain } });
+  e.set('bora', 150); assert.strictEqual(gain.gain.value, 1.5); assert.strictEqual(e.badge.textContent, '150%');
+  e.set('bora', 0); assert.strictEqual(gain.gain.value, 0); assert.strictEqual(e.badge.textContent, '🔇');
+  e.set('bora', 100); assert.strictEqual(e.badge.textContent, '', 'no badge at normal volume');
+  assert.ok(/Ses: 100%/.test(e.c.title));
+  assert.strictEqual(JSON.stringify(e.run('peerVolumes')), '{"bora":100}');
+  const gain2 = { gain: { value: 1 } }; e = volEnv({ peer: { _gainNode: gain2 }, deafened: true });
+  e.set('bora', 80); assert.strictEqual(gain2.gain.value, 0, 'deafened keeps everyone silent');
+});
+test('setPeerVol: without a gain node falls back to the audio element (capped at 100%, muted at 0)', () => {
+  const audio = { muted: false, volume: 1 };
+  const e = volEnv({ peer: { _audio: audio } });
+  e.set('bora', 150); assert.strictEqual(audio.volume, 1); assert.strictEqual(audio.muted, false);
+  e.set('bora', 40); assert.strictEqual(audio.volume, 0.4);
+  e.set('bora', 0); assert.strictEqual(audio.muted, true); assert.strictEqual(audio.volume, 0);
+});
+
+function loopEnv({ muted = false, level = 50 } = {}) {
+  const timers = [], cards = {}, fills = {};
+  const an = () => ({ getByteFrequencyData: b => b.fill(level) });
+  const g = { isMuted: muted, ME: { user_id: 'ali' },
+    setInterval: f => { timers.push(f); return timers.length; }, clearInterval: id => { timers[id - 1] = null; },
+    $: id => id.startsWith('pcard_') ? (cards[id] = cards[id] || card()) : (fills[id] = fills[id] || { style: {} }) };
+  const { ctx, run } = sandbox(['_startSpeakLoop', '_stopSpeakLoop', '_applySpeakUI'], g);
+  // _speakAnalysers/_selfAnalyser are the module's own top level bindings, so assign them inside the sandbox
+  // Note: _startSpeakLoop() calls _stopSpeakLoop() first, which clears the analysers, so they are armed after starting.
+  const arm = () => { ctx.__peerAn = an(); ctx.__selfAn = an(); run('_speakAnalysers.bora = __peerAn; _selfAnalyser = __selfAn'); };
+  return { ctx, run, timers, cards, fills, arm };
+}
+test('speak loop: measures the speech band for self and peers; a muted self never lights up', () => {
+  let e = loopEnv({ level: 50 });
+  e.ctx._startSpeakLoop(); e.arm(); e.timers[0]();
+  assert.ok(e.cards.pcard_ali.cls.has('speaking') && e.cards.pcard_bora.cls.has('speaking'));
+  assert.strictEqual(e.fills.pvf_bora.style.width, '100%');
+  e = loopEnv({ level: 3 }); e.ctx._startSpeakLoop(); e.arm(); e.timers[0]();
+  assert.ok(!e.cards.pcard_bora.cls.has('speaking'), 'background noise level is not speech');
+  assert.strictEqual(e.fills.pvf_bora.style.width, '9%');
+  e = loopEnv({ level: 50, muted: true }); e.ctx._startSpeakLoop(); e.arm(); e.timers[0]();
+  assert.ok(!e.cards.pcard_ali.cls.has('speaking'), 'muted self is never shown as speaking'); assert.ok(e.cards.pcard_bora.cls.has('speaking'));
+  e.ctx._startSpeakLoop(); assert.strictEqual(e.timers[0], null, 'restarting replaces the previous interval');
+  e.arm(); e.ctx._stopSpeakLoop();
+  assert.strictEqual(e.run('_speakInterval'), null);
+  assert.deepStrictEqual([e.run('Object.keys(_speakAnalysers).length'), e.run('_selfAnalyser')], [0, null], 'stopping clears the analysers');
+});
+
+test('audio keep alive: re-enables the live mic track when not muted and resumes suspended audio contexts', () => {
+  const timers = []; const track = { readyState: 'live', enabled: false }, ended = { readyState: 'ended', enabled: false };
+  const resumed = []; const ctxStub = n => ({ state: 'suspended', resume: () => { resumed.push(n); return Promise.resolve(); } });
+  const g = { isMuted: false, setInterval: f => { timers.push(f); return timers.length; }, clearInterval: id => { timers[id - 1] = null; }, window: {},
+    groupCallPeers: { bora: { _gac: ctxStub('peer') } } };
+  const { ctx, run } = sandbox(['_startAudioKeepAlive', '_stopAudioKeepAlive'], g);
+  ctx.__raw = { getAudioTracks: () => [track, ended] }; run('_persistentRawStream = __raw; _speakAudioCtx = null');
+  ctx.__sp = ctxStub('speak'); run('_speakAudioCtx = __sp');
+  ctx._startAudioKeepAlive(); timers[0]();
+  assert.strictEqual(track.enabled, true); assert.strictEqual(ended.enabled, false);
+  assert.deepStrictEqual(resumed.sort(), ['peer', 'speak']);
+  track.enabled = false; ctx.isMuted = false; run('isMuted = true'); timers[0]();
+  assert.strictEqual(track.enabled, false, 'a muted microphone must stay disabled');
+  ctx._stopAudioKeepAlive(); assert.strictEqual(timers[0], null);
+});
