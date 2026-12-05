@@ -486,3 +486,61 @@ test('_meshComplete: only the smaller id offers; skips live, stale and non-membe
   assert.ok(offers.includes('bora'), 'a peer whose signaling is closed is offered again');
   offers.length = 0; mk('ali', {}).api._meshComplete('other'); assert.deepStrictEqual(offers, [], 'other group ignored');
 });
+
+// ───────── storage: getDB / saveDB ─────────
+function dbEnv({ key = true, store = {}, quota = false } = {}) {
+  const ls = { ...store }, enc = [];
+  const localStorage = { getItem: k => (k in ls ? ls[k] : null), setItem: (k, v) => { if (quota && k === 'oc_db') { const e = new Error('full'); e.name = 'QuotaExceededError'; throw e; } ls[k] = String(v); } };
+  const s = sandbox(['getDB', 'saveDB'], {
+    localStorage, DB_KEY: 'oc_db', DB_BACKUP_KEY: 'oc_db_backup', MSG_KEY: 'oc_msgs', _decryptedMsgCache: {}, _decryptedFileCache: new Map(),
+    _lsEncKey: key ? {} : null, _lsSetEncrypted: (k, v) => { enc.push([k, v]); return Promise.resolve(); }, showToast: () => {},
+  });
+  return { ...s, ls, enc };
+}
+test('getDB: fills the schema, migrates username to user_id and serves messages from the memory cache', () => {
+  const e = dbEnv({ store: { oc_db: JSON.stringify({ users: { ali: { username: 'ali' } } }) } });
+  e.run("_decryptedMsgCache = { bob: [{ id: 'm1' }] }");
+  const db = e.api.getDB();
+  assert.strictEqual(db.users.ali.user_id, 'ali'); assert.strictEqual(db.users.ali.username, undefined);
+  assert.deepStrictEqual(J(db.groups), {}); assert.deepStrictEqual(J(db.messages), { bob: [{ id: 'm1' }] });
+  assert.strictEqual(JSON.parse(e.ls.oc_db).users.ali.user_id, 'ali', 'migration is persisted');
+  assert.ok(!('messages' in JSON.parse(e.ls.oc_db)), 'messages never stored in the plaintext key');
+});
+test('getDB: empty storage gives an empty db; corrupt data is recovered from the backup', () => {
+  assert.deepStrictEqual(J(dbEnv().api.getDB()), { users: {}, groups: {}, messages: {} });
+  const bk = JSON.stringify({ users: { bob: { username: 'bob' } }, groups: { g: {} } });
+  const e = dbEnv({ store: { oc_db: '{broken', oc_db_backup: bk } });
+  const db = e.api.getDB();
+  assert.strictEqual(db.users.bob.user_id, 'bob'); assert.strictEqual(e.ls.oc_db, bk, 'main key restored from backup');
+  assert.deepStrictEqual(J(dbEnv({ store: { oc_db: '{broken', oc_db_backup: JSON.stringify({ users: {} }) } }).api.getDB()), { users: {}, groups: {}, messages: {} }, 'empty backup is not trusted');
+  assert.deepStrictEqual(J(dbEnv({ store: { oc_db: '{broken' } }).api.getDB()), { users: {}, groups: {}, messages: {} });
+});
+test('saveDB: users/groups plaintext + backup, messages only encrypted, big files moved to the file cache', () => {
+  const e = dbEnv();
+  const big = 'data:image/png;base64,' + 'A'.repeat(90000);
+  e.api.saveDB({ users: { ali: { user_id: 'ali' } }, groups: {}, messages: { bob: [{ id: 'm1', text: 'secret' }, { id: 'm2', fileData: big }] } });
+  assert.deepStrictEqual(Object.keys(JSON.parse(e.ls.oc_db)).sort(), ['groups', 'users']);
+  assert.strictEqual(e.ls.oc_db_backup, e.ls.oc_db);
+  assert.ok(!JSON.stringify(e.ls).includes('secret'), 'no message text in plaintext storage');
+  const msgs = e.enc.find(x => x[0] === 'oc_msgs'); assert.ok(msgs, 'messages written encrypted');
+  const saved = JSON.parse(msgs[1]).bob;
+  assert.strictEqual(saved[1].fileData, '__cache__fc_m2', 'large file replaced by a cache reference');
+  assert.ok(e.enc.some(x => x[0] === 'fc_m2' && x[1] === big), 'file body stored encrypted');
+  assert.strictEqual(e.run("_decryptedFileCache.get('fc_m2')"), big);
+  assert.strictEqual(e.run('_decryptedMsgCache.bob.length'), 2, 'memory cache is updated synchronously');
+});
+test('saveDB: without a key messages stay in memory only; chats are trimmed to the last 300', () => {
+  const e = dbEnv({ key: false });
+  e.api.saveDB({ users: {}, groups: {}, messages: { bob: [{ id: 'm1', text: 'x' }] } });
+  assert.deepStrictEqual(e.enc, [], 'nothing written without the encryption key'); assert.ok(!('oc_msgs' in e.ls));
+  assert.strictEqual(e.run('_decryptedMsgCache.bob.length'), 1);
+  const f = dbEnv();
+  f.api.saveDB({ users: {}, groups: {}, messages: { bob: Array.from({ length: 350 }, (_, i) => ({ id: 'm' + i, text: 't' })) } });
+  const arr = JSON.parse(f.enc.find(x => x[0] === 'oc_msgs')[1]).bob;
+  assert.strictEqual(arr.length, 300); assert.strictEqual(arr[0].id, 'm50');
+});
+test('saveDB: a full storage clears old messages instead of throwing', () => {
+  const e = dbEnv({ quota: true });
+  assert.doesNotThrow(() => e.api.saveDB({ users: {}, groups: {}, messages: { bob: [{ id: 'm1' }] } }));
+  assert.deepStrictEqual(J(e.run('_decryptedMsgCache')), {}); assert.ok(e.enc.some(x => x[0] === 'oc_msgs' && x[1] === '{}'));
+});

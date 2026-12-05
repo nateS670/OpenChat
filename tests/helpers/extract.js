@@ -11,6 +11,9 @@ const HTML = fs.readFileSync(path.join(__dirname, '..', '..', 'index.html'), 'ut
 const MODULE_FILES = [...HTML.matchAll(/<script src="([^"]+\.js)"[^>]*><\/script>/g)].map(m => m[1])
   .filter(f => !/^(mqtt\.min|i18n|app|chat-summary)\.js$/.test(f));
 
+// Module-defined functions that tests may replace with a stub (everything else keeps the real module code).
+const STUBBABLE = new Set(['getDB', 'saveDB', 'broadcastGroupCallOffer']);
+
 function skipString(s, i) { // returns index after the string/template/comment starting at i, or i if none
   const c = s[i];
   if (c === '/' && s[i + 1] === '/') { const e = s.indexOf('\n', i); return e < 0 ? s.length : e; }
@@ -63,7 +66,7 @@ function sandbox(names, globals = {}) {
   // Names declared with let/const in a module shadow the injected sandbox globals; assign the injected
   // values to those bindings (a plain property on ctx would be ignored by module code).
   ctx.__inj = globals;
-  for (const k of Object.keys(globals)) { if (modules.some(m => new RegExp(`^(?:async )?function ${k}\\(`, 'm').test(m))) continue; try { vm.runInContext(`${k} = __inj[${JSON.stringify(k)}]`, ctx); } catch (e) { /* const or undeclared: ctx property is enough */ } }
+  for (const k of Object.keys(globals)) { if (modules.some(m => new RegExp(`^(?:async )?function ${k}\\(`, 'm').test(m)) && !(typeof globals[k] === 'function' && STUBBABLE.has(k))) continue; try { vm.runInContext(`${k} = __inj[${JSON.stringify(k)}]`, ctx); } catch (e) { /* const or undeclared: ctx property is enough */ } }
   // names that now live in those modules are already defined; only extract the rest from app.js
   names = names.filter(n => !modules.some(m => new RegExp(`^(?:async )?function ${n}\\(|^const ${n}\\s*=`, 'm').test(m)));
   // top-level function/const declarations become properties via var-hoisting trick: wrap in an object
