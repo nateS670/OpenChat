@@ -106,6 +106,23 @@ async function check(name, fn) {
     assert.ok(out[1].text.includes('carol: unknown quote') && out[1].unverified && /not found on this device/.test(out[1].title), JSON.stringify(out[1]));
   });
 
+  await check('renderChat escapes hostile message text, file names (no injected elements or handlers)', async () => {
+    const out = await en.page.evaluate(async () => {
+      const bad = '<img src=x onerror="window.__xss=1"><b id=pwn>x</b>';
+      const db = { users: {}, groups: {}, messages: { ali_bob: [
+        { id: 'x1', from: 'bob', text: bad, time: '10:00' },
+        { id: 'x2', from: 'bob', text: 'file', time: '10:01', fileType: 'application/pdf', fileName: bad, fileData: 'data:application/pdf;base64,AAAA' },
+      ] } };
+      const oldDB = window.getDB; window.getDB = () => db;
+      ME = { user_id: 'ali' }; chatType = 'private'; chatId = 'bob';
+      try { renderChat(); } finally { window.getDB = oldDB; }
+      await new Promise(r => setTimeout(r, 300));
+      const box = document.getElementById('chatMsgs');
+      return { img: box.querySelectorAll('img[src="x"]').length, pwn: !!box.querySelector('#pwn'), xss: window.__xss === 1, shown: box.textContent.includes('onerror') };
+    });
+    assert.deepStrictEqual(out, { img: 0, pwn: false, xss: false, shown: true });
+  });
+
   await check('group call ending: no "call ended" spam when idle, one message when active, none for late grp_end', async () => {
     const r = await en.page.evaluate(async () => {
       ME = { user_id: 'ali' };

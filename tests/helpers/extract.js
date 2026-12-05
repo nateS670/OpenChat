@@ -12,7 +12,7 @@ const MODULE_FILES = [...HTML.matchAll(/<script src="([^"]+\.js)"[^>]*><\/script
   .filter(f => !/^(mqtt\.min|i18n|app|chat-summary)\.js$/.test(f));
 
 // Module-defined functions that tests may replace with a stub (everything else keeps the real module code).
-const STUBBABLE = new Set(['getDB', 'saveDB', 'broadcastGroupCallOffer']);
+const STUBBABLE = new Set(['getDB', 'saveDB', 'broadcastGroupCallOffer', 'renderChat', 'renderLoginAccounts']);
 
 function skipString(s, i) { // returns index after the string/template/comment starting at i, or i if none
   const c = s[i];
