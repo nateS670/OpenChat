@@ -568,3 +568,79 @@ test('_checkSig2Downgrade: only a sender known to sign with sig2 is flagged when
   assert.strictEqual(api._checkSig2Downgrade('ali', 'bora', v2), false, 'a sig2 message is never a downgrade');
   assert.strictEqual(sandbox(['_checkSig2Downgrade'], { localStorage: { getItem() { throw new Error('x'); } }, SIG2_SEEN_KEY: 'k' }).api._checkSig2Downgrade('ali', 'bora', v1), false, 'storage errors are tolerated');
 });
+
+// ───────── net.js / dc.js: broadcast routing, outbox, backoff ─────────
+function netEnv({ mqConnected = true, canPublish = true, peer = null } = {}) {
+  const log = { mqtt: [], pub: [], sent: [], saved: 0, restarted: [], enc: [] };
+  const g = {
+    ME: { user_id: 'ali' }, ROOM: 'room', _obfTopic: 'obf', mq: { connected: mqConnected, publish: (t, m, o) => log.pub.push([t, JSON.parse(m), o]) },
+    uid: () => 'id1', _rateLimiter: { canPublish: () => canPublish },
+    _signMessageContent: async () => null, _signMessageContentV2: async () => null,
+    aesEncrypt: async (p, to) => { log.enc.push([p.type, to]); return { c: p.type }; },
+    _mqttSend: async (p, qos) => { log.mqtt.push([p.type, qos]); },
+    _verifiedPeers: new Set(), _saveOutbox: () => { log.saved++; }, _dcRestartIfStale: u => { log.restarted.push(u); },
+  };
+  const s = sandbox(['broadcast', '_dcPeerIsStale'], g);
+  if (peer) { s.ctx.__peer = peer; s.run("_dcPeers.bora = __peer"); }
+  const openPeer = () => ({ state: 'open', dc: { readyState: 'open', send: m => log.sent.push(JSON.parse(m)) } });
+  return { ...s, log, openPeer };
+}
+test('broadcast: signalling goes to MQTT, ignores the rate limit; chat traffic never uses MQTT with a target', async () => {
+  const e = netEnv({ canPublish: false });
+  await e.api.broadcast({ type: 'presence' }); await e.api.broadcast({ type: 'dc_offer', to: 'bora' });
+  assert.deepStrictEqual(e.log.mqtt, [['presence', 0], ['dc_offer', 0]]);
+  await e.api.broadcast({ type: 'private_msg', to: 'bora', msg: {} });
+  assert.strictEqual(e.run('_outbox.length'), 0, 'rate limited user message is dropped, not queued');
+  assert.deepStrictEqual(e.log.mqtt.length, 2); assert.deepStrictEqual(e.log.pub, []);
+});
+test('broadcast: open DataChannel sends encrypted p2p with the sender id and bypasses outbox/MQTT', async () => {
+  const e = netEnv(); e.ctx.__p = e.openPeer(); e.run('_dcPeers.bora = __p');
+  await e.api.broadcast({ type: 'private_msg', to: 'bora', msg: { id: 'm1' } });
+  assert.deepStrictEqual(e.log.sent, [{ c: 'private_msg', f: 'ali' }]);
+  assert.deepStrictEqual(e.log.enc, [['private_msg', 'bora']]);
+  assert.strictEqual(e.run('_outbox.length'), 0); assert.deepStrictEqual(e.log.mqtt, []); assert.deepStrictEqual(e.log.pub, []);
+});
+test('broadcast: reliable messages without an open channel wait in the outbox (nothing leaks to MQTT)', async () => {
+  const e = netEnv();
+  await e.api.broadcast({ type: 'private_msg', to: 'bora', msg: {} });                     // no peer at all
+  e.ctx.__c = { state: 'connecting', startedAt: Date.now(), dc: { readyState: 'connecting' } }; e.run('_dcPeers.bora = __c');
+  await e.api.broadcast({ type: 'group_msg', to: 'bora', msg: {} });                       // still connecting
+  assert.strictEqual(e.run('_outbox.length'), 2); assert.strictEqual(e.log.saved, 2);
+  assert.deepStrictEqual(e.log.mqtt, []); assert.deepStrictEqual(e.log.pub, []); assert.deepStrictEqual(e.log.restarted, []);
+  e.ctx.__s = { state: 'connecting', startedAt: Date.now() - 60000, dc: { readyState: 'connecting' } }; e.run('_dcPeers.bora = __s');
+  await e.api.broadcast({ type: 'private_msg', to: 'bora', msg: {} });
+  assert.deepStrictEqual(e.log.restarted, ['bora'], 'a stuck connection is restarted');
+});
+test('broadcast: rtc signals fall back to MQTT with qos>=1; unreliable targeted traffic without a channel is dropped', async () => {
+  const e = netEnv();
+  await e.api.broadcast({ type: 'rtc_offer', to: 'bora' });
+  assert.deepStrictEqual(e.log.mqtt, [['rtc_offer', 1]]);
+  await e.api.broadcast({ type: 'typing', to: 'bora' });
+  assert.deepStrictEqual(e.log.mqtt.length, 1); assert.strictEqual(e.run('_outbox.length'), 0); assert.deepStrictEqual(e.log.pub, []);
+});
+test('broadcast: untargeted packets use the obfuscated topic and only while connected; reliable types get qos 1', async () => {
+  const e = netEnv();
+  await e.api.broadcast({ type: 'friend_req_x' });
+  assert.deepStrictEqual(J(e.log.pub.map(x => [x[0], x[2]])), [['obf', { qos: 0 }]]);
+  const off = netEnv({ mqConnected: false }); await off.api.broadcast({ type: 'friend_req_x' }); assert.deepStrictEqual(off.log.pub, []);
+  const r = netEnv(); await r.api.broadcast({ type: 'private_msg', to: 'global', msg: {} });
+  assert.deepStrictEqual(J(r.log.pub.map(x => x[2])), [{ qos: 1 }]);
+});
+test('_netBackoffMs: doubles from 4s, capped at 60s, with at most 0.8s jitter', () => {
+  const at = n => { const s = sandbox(['_netBackoffMs'], {}); s.run(`_netFailStreak = ${n}`); return s.api._netBackoffMs(); };
+  for (const [n, base] of [[0, 4000], [1, 4000], [2, 8000], [3, 16000], [4, 32000], [5, 60000], [9, 60000]]) {
+    const v = at(n); assert.ok(v >= base && v <= base + 800, `streak ${n}: ${v}`);
+  }
+});
+test('_flushOutbox: sends over open channels, keeps the rest, drops entries older than 24h', async () => {
+  const sent = [];
+  const e = sandbox(['_flushOutbox'], { ME: { user_id: 'ali' }, aesEncrypt: async p => ({ c: p.type }), _saveOutbox() {} });
+  e.ctx.__o = { state: 'open', dc: { readyState: 'open', send: m => sent.push(JSON.parse(m)) } }; e.run('_dcPeers.bora = __o');
+  const now = Date.now();
+  e.ctx.__q = [{ p: { type: 'private_msg', to: 'bora' }, t: now }, { p: { type: 'private_msg', to: 'cem' }, t: now },
+    { p: { type: 'private_msg', to: 'bora' }, t: now - 25 * 3600 * 1000 }, { p: { type: 'x', to: 'global' }, t: now }];
+  e.run('_outbox.push(...__q)');
+  await e.api._flushOutbox();
+  assert.deepStrictEqual(sent, [{ c: 'private_msg', f: 'ali' }]);
+  assert.deepStrictEqual(J(e.run('_outbox')).map(x => x.p.to), ['cem', 'global'], 'offline peer and untargeted stay queued; the stale one is gone');
+});

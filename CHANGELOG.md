@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Tooling
+- The network layer moved verbatim from `app.js` to `dc.js` (WebRTC DataChannel signalling, connect/close, MQTT fallback send) and `net.js` (MQTT connection and backoff, `broadcast` routing, outbox, ICE and server configuration), with tests for routing (MQTT only for signalling, P2P with sender id, outbox when no channel, rate limit, qos), outbox flushing and backoff. `app.js` is now about 6,500 lines.
+
 ### Security
 - A sender who has already sent you a valid `sig2` signature is remembered on this device. If a later message from that sender has no `sig2`, it gets a soft "Old signature format" badge (not the red warning), because file and quote content are no longer covered by the signature; this can also happen when the sender writes from an older device.
 
