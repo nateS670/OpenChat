@@ -86,6 +86,8 @@
     "sadece senin.": "yours alone.",
     "uçtan uca şifreli": "end-to-end encrypted",
     "Ayşe": "Ayse",
+    "ℹ️ Eski imza biçimi": "ℹ️ Old signature format",
+    "Bu gönderen daha önce tam kapsamlı (v2) imzayla mesaj göndermişti, bu mesajda yok: dosya ve alıntı içeriği imzayla korunmuyor. Gönderen eski bir cihaz kullanıyor olabilir.": "This sender used the full (v2) signature before but this message has none: file and quote content are not protected by the signature. The sender may be using an older device.",
     // ── 3.8.2 ──────────────────────────────────────────────────────
     "Sürüm 3.8.2'de neler değişti": "What changed in version 3.8.2",
     "Sürüm 3.8.2": "Version 3.8.2",

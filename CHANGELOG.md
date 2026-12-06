@@ -2,7 +2,11 @@
 
 ## Unreleased
 
+### Security
+- A sender who has already sent you a valid `sig2` signature is remembered on this device. If a later message from that sender has no `sig2`, it gets a soft "Old signature format" badge (not the red warning), because file and quote content are no longer covered by the signature; this can also happen when the sender writes from an older device.
+
 ### Fixed
+- The wake lock `visibilitychange` listener was added again for every call and piled up; it is now registered once.
 - Link previews: the requests to `api.allorigins.win` and YouTube oEmbed were always blocked by the CSP (`connect-src`), so ordinary pages never got a preview. They are removed instead of widening the CSP, which also avoids sending links and IP addresses to a third party. YouTube links keep their thumbnail with a generic title; previews received from older versions are still shown. A static test now fails if a script fetches a host that `connect-src` does not allow.
 
 ## 3.8.2 (beta)

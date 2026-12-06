@@ -106,6 +106,23 @@ async function check(name, fn) {
     assert.ok(out[1].text.includes('carol: unknown quote') && out[1].unverified && /not found on this device/.test(out[1].title), JSON.stringify(out[1]));
   });
 
+  await check('renderChat shows the soft "old signature format" badge only for downgraded messages', async () => {
+    const out = await en.page.evaluate(async () => {
+      const db = { users: {}, groups: {}, messages: { ali_bob: [
+        { id: 'd1', from: 'bob', text: 'plain', time: '10:00', _sigVerified: true },
+        { id: 'd2', from: 'bob', text: 'downgraded', time: '10:01', _sigVerified: true, _sigDowngrade: true },
+        { id: 'd3', from: 'bob', text: 'forged', time: '10:02', _sigVerified: false },
+      ] } };
+      const oldDB = window.getDB; window.getDB = () => db;
+      ME = { user_id: 'ali' }; chatType = 'private'; chatId = 'bob';
+      try { renderChat(); } finally { window.getDB = oldDB; }
+      await new Promise(r => setTimeout(r, 300));
+      return [...document.querySelectorAll('#chatMsgs .msg-wrap')].map(w => ({ info: w.textContent.includes('Old signature format'), warn: w.textContent.includes('⚠️') }));
+    });
+    assert.deepStrictEqual(out.map(o => o.info), [false, true, false]);
+    assert.deepStrictEqual(out.map(o => o.warn), [false, false, true], JSON.stringify(out));
+  });
+
   await check('renderChat escapes hostile message text, file names (no injected elements or handlers)', async () => {
     const out = await en.page.evaluate(async () => {
       const bad = '<img src=x onerror="window.__xss=1"><b id=pwn>x</b>';

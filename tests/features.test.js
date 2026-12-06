@@ -336,6 +336,15 @@ test('wake lock: acquired for calls, released afterwards, skipped when unsupport
   await api._releaseWakeLock();
   assert.strictEqual(lock.released, 1); assert.strictEqual(run('_wakeLock'), null);
   await api._releaseWakeLock(); assert.strictEqual(lock.released, 1, 'release without a lock does nothing');
+  // repeated calls must not pile up visibilitychange listeners; the one listener re-acquires only while a lock is held
+  const handlers = []; let requests = 0;
+  const doc2 = { visibilityState: 'visible', addEventListener: (t, f) => handlers.push([t, f]) };
+  const nav2 = { wakeLock: { request: async () => { requests++; return lock; } } };
+  const rep = sandbox(['_acquireWakeLock', '_releaseWakeLock'], { navigator: nav2, document: doc2 });
+  await rep.api._acquireWakeLock(); await rep.api._acquireWakeLock(); await rep.api._acquireWakeLock();
+  assert.strictEqual(handlers.length, 1, 'one visibilitychange listener, not one per call');
+  requests = 0; await handlers[0][1](); assert.strictEqual(requests, 1, 'page visible again => lock re-requested');
+  await rep.api._releaseWakeLock(); requests = 0; await handlers[0][1](); assert.strictEqual(requests, 0, 'no re-request after release');
   const none = sandbox(['_acquireWakeLock'], { navigator: {}, document: doc });
   await assert.doesNotReject(none.api._acquireWakeLock());
   assert.strictEqual(none.run('_wakeLock'), null);
@@ -540,4 +549,22 @@ test('saveDB: a full storage clears old messages instead of throwing', () => {
   const e = dbEnv({ quota: true });
   assert.doesNotThrow(() => e.api.saveDB({ users: {}, groups: {}, messages: { bob: [{ id: 'm1' }] } }));
   assert.deepStrictEqual(J(e.run('_decryptedMsgCache')), {}); assert.ok(e.enc.some(x => x[0] === 'oc_msgs' && x[1] === '{}'));
+});
+
+// ───────── sig2 downgrade notice ─────────
+test('_checkSig2Downgrade: only a sender known to sign with sig2 is flagged when a message lacks it', () => {
+  const store = {};
+  const localStorage = { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } };
+  const { api } = sandbox(['_checkSig2Downgrade'], { localStorage, SIG2_SEEN_KEY: 'oc_sig2_seen_v1' });
+  const v1 = { sig: 'a', _sigV: 1, _sigVerified: true }, v2 = { sig: 'a', sig2: 'b', _sigV: 2, _sigVerified: true };
+  assert.strictEqual(api._checkSig2Downgrade('ali', 'bora', v1), false, 'never saw sig2 from bora: old client, no flag');
+  assert.strictEqual(api._checkSig2Downgrade('ali', 'bora', { sig2: 'b', _sigV: 2, _sigVerified: false }), false, 'a failing sig2 does not teach us anything');
+  assert.ok(!('oc_sig2_seen_v1' in store));
+  assert.strictEqual(api._checkSig2Downgrade('ali', 'bora', v2), false, 'valid sig2 is remembered');
+  assert.strictEqual(api._checkSig2Downgrade('ali', 'bora', v1), true, 'later message without sig2 is flagged');
+  assert.strictEqual(api._checkSig2Downgrade('ali', 'bora', { text: 'unsigned' }), true, 'completely unsigned too');
+  assert.strictEqual(api._checkSig2Downgrade('ali', 'cem', v1), false, 'other senders unaffected');
+  assert.strictEqual(api._checkSig2Downgrade('zed', 'bora', v1), false, 'per account on this device');
+  assert.strictEqual(api._checkSig2Downgrade('ali', 'bora', v2), false, 'a sig2 message is never a downgrade');
+  assert.strictEqual(sandbox(['_checkSig2Downgrade'], { localStorage: { getItem() { throw new Error('x'); } }, SIG2_SEEN_KEY: 'k' }).api._checkSig2Downgrade('ali', 'bora', v1), false, 'storage errors are tolerated');
 });

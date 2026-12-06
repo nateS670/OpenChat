@@ -130,17 +130,22 @@ async function _ensureMicPermForCall(){
 }
 
 let _wakeLock=null;
+let _wakeLockListening=false;
 
 async function _acquireWakeLock(){
   if(!('wakeLock' in navigator)) return;
   try{
     _wakeLock=await navigator.wakeLock.request('screen');
-    // Sayfa görünür olunca yenile
-    document.addEventListener('visibilitychange',async()=>{
-      if(_wakeLock!==null&&document.visibilityState==='visible'){
-        try{_wakeLock=await navigator.wakeLock.request('screen');}catch(e){}
-      }
-    },{once:false});
+    // Sayfa görünür olunca yenile. [3.8.2] Dinleyici yalnızca BİR kez eklenir (her aramada
+    // yenisi ekleniyordu ve birikiyordu).
+    if(!_wakeLockListening){
+      _wakeLockListening=true;
+      document.addEventListener('visibilitychange',async()=>{
+        if(_wakeLock!==null&&document.visibilityState==='visible'){
+          try{_wakeLock=await navigator.wakeLock.request('screen');}catch(e){}
+        }
+      },{once:false});
+    }
   }catch(e){}
 }
 

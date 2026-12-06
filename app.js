@@ -1091,6 +1091,27 @@ async function _verifyMessageSig(fromUserId, msg){
   }catch(e){ return false; }
 }
 
+// [sig2] Düşürme tespiti: bir gönderenden bir kez GEÇERLİ sig2 aldıysak (bu cihazda hatırlanır),
+// sonraki mesajı sig2 OLMADAN gelirse işaretlenir (imza kapsamı düşürülmüş olabilir: dosya/alıntı
+// artık korunmuyor). Eski bir cihazdan yazan gerçek kullanıcıda da olabilir, o yüzden yalnızca
+// yumuşak bir bilgi rozeti gösterilir, tehlike uyarısı değil.
+const SIG2_SEEN_KEY = 'oc_sig2_seen_v1';
+function _checkSig2Downgrade(meId, fromId, msg){
+  try{
+    if(!meId||!fromId||!msg) return false;
+    const key = meId+'|'+fromId;
+    let seen; try{ seen = JSON.parse(localStorage.getItem(SIG2_SEEN_KEY)||'{}')||{}; }catch(e){ seen = {}; }
+    if(msg.sig2){
+      if(msg._sigV===2 && msg._sigVerified===true && !seen[key]){
+        seen[key] = Date.now();
+        localStorage.setItem(SIG2_SEEN_KEY, JSON.stringify(seen));
+      }
+      return false;
+    }
+    return !!seen[key];
+  }catch(e){ return false; }
+}
+
 // Bir peer'ın pasaportunu (a) sunucuda doğrula, (b) presence imzasını
 // pasaport içindeki genel anahtarla yerel olarak doğrula. İkisi de
 // geçmezse peer DOĞRULANMAMIŞ sayılır ve onunla WebRTC kurulmaz.
@@ -2653,6 +2674,7 @@ async function handleSig(d){
     // 🛡️ [YENİ] Mesaj imzasını doğrula — true/false/null (bkz. _verifyMessageSig).
     // Sadece false (imza VAR ama geçersiz) durumunda UI'da uyarı gösterilir.
     d.msg._sigVerified = await _verifyMessageSig(d.from, d.msg);
+    if(_checkSig2Downgrade(ME.user_id, d.from, d.msg)) d.msg._sigDowngrade = true;
     _sanitizePollMsg(d.msg);
     // Gelen dosya/gif verisini oturum belleğine kaydet
     if(d.msg.fileData&&d.msg.fileData&&!d.msg.fileData.startsWith('__')&&!_isPersistentGifMsg(d.msg)){
@@ -2705,6 +2727,7 @@ async function handleSig(d){
     if(d.msg.id&&db.messages[k].some(m=>m.id===d.msg.id))return;
     // 🛡️ [YENİ] Mesaj imzasını doğrula — true/false/null (bkz. _verifyMessageSig).
     d.msg._sigVerified = await _verifyMessageSig(d.from, d.msg);
+    if(_checkSig2Downgrade(ME.user_id, d.from, d.msg)) d.msg._sigDowngrade = true;
     _sanitizePollMsg(d.msg);
     // Gelen dosya/gif verisini oturum belleğine kaydet
     if(d.msg.fileData&&!d.msg.fileData.startsWith('__')&&!_isPersistentGifMsg(d.msg)){

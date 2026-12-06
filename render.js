@@ -253,6 +253,8 @@ function renderChat(){
     // KESİN bir uyuşmazlık durumunda uyarılır.
     const sigWarnHTML = (!me && m._sigVerified===false)
       ? `<span class="mi" style="color:var(--danger);font-weight:700" title="Bu mesajın imzası, ${escHtml(m.from||'gönderenin')} için bilinen kimlik anahtarıyla eşleşmiyor. İçerik yolda değiştirilmiş olabilir.">⚠️ İmza doğrulanamadı</span>`
+      : (!me && m._sigDowngrade)
+      ? `<span class="mi" style="opacity:.7" title="Bu gönderen daha önce tam kapsamlı (v2) imzayla mesaj göndermişti, bu mesajda yok: dosya ve alıntı içeriği imzayla korunmuyor. Gönderen eski bir cihaz kullanıyor olabilir.">ℹ️ Eski imza biçimi</span>`
       : '';
     return`<div class="msg-wrap ${me?'me-wrap':''}" data-id="${m.id}" data-ctx-act="showMsgCtx" data-ctx-a="${escHtml(m.id)}" data-ctx-a2="${escHtml(m.from||'')}">
       <div class="msg-col">

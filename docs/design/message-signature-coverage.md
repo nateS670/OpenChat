@@ -76,7 +76,7 @@ JSON.stringify([
 | only `sig`, invalid | tampered | warning (as today) |
 | neither | unsigned | nothing |
 
-Later, once presence shows the peer runs a version that sends `sig2` (`peerVersions[d.from]`), a message from that peer without `sig2` can be treated as a downgrade and flagged. Do not do this in the first release.
+Implemented after 3.8.2 (`_checkSig2Downgrade`): instead of relying on `peerVersions`, the receiving device remembers (per account and sender, in `localStorage`) that it has seen a valid `sig2` from that sender. A later message without `sig2` is marked `_sigDowngrade` and shows a soft "Old signature format" badge. It is deliberately not the red warning, because a real user can also write from an older device or tab.
 
 ## Independent of the signature: fix the fake quote locally
 
