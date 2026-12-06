@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- Link previews: the requests to `api.allorigins.win` and YouTube oEmbed were always blocked by the CSP (`connect-src`), so ordinary pages never got a preview. They are removed instead of widening the CSP, which also avoids sending links and IP addresses to a third party. YouTube links keep their thumbnail with a generic title; previews received from older versions are still shown. A static test now fails if a script fetches a host that `connect-src` does not allow.
+
 ## 3.8.2 (beta)
 
 ### Security

@@ -1,6 +1,6 @@
 /* ================================================================
- OpenChat — link önizleme (YouTube oEmbed ve sayfa meta)
- app.js'ten KOD DEĞİŞTİRİLMEDEN taşındı (davranış aynı). Yalnızca tanımlar içerir;
+ OpenChat — link önizleme (YouTube küçük resmi; ağ isteği yok)
+ app.js'ten taşındı; 3.8.2'de çalışmayan ağ istekleri (allorigins, YouTube oEmbed) kaldırıldı. Yalnızca tanımlar içerir;
  DOM/ağ erişimi çağrı anında yapılır. app.js'ten ÖNCE yüklenir (index.html).
  ================================================================ */
 
@@ -10,15 +10,6 @@ function extractYoutubeId(url){
   return m ? m[1] : null;
 }
 
-// ── oEmbed ile YouTube metadata çek (API key gerektirmez) ────────
-async function fetchYoutubeOEmbed(url){
-  try{
-    const oe = await fetch(`https://www.youtube.com/oembed?url=${encodeURIComponent(url)}&format=json`, {signal: AbortSignal.timeout(5000)});
-    if(!oe.ok) return null;
-    return await oe.json();
-  }catch(e){ return null; }
-}
-
 const _lpCache={};
 
 async function fetchLinkPreview(url){
@@ -26,16 +17,16 @@ async function fetchLinkPreview(url){
 
   let lp = null;
 
-  // ── YouTube: oEmbed + thumbnail direkt ─────────────────────────
+  // ── YouTube: başlık için ağ isteği YOK — CSP (connect-src) üçüncü taraf isteklerine izin vermez ──
+  // Küçük resim <img> ile yüklenir (img-src https: izinli); başlık genel bir metindir.
   const ytId = extractYoutubeId(url);
   if(ytId){
-    const oe = await fetchYoutubeOEmbed(url);
     lp = {
       url,
       type: 'youtube',
       ytId,
-      title:   oe?.title  || 'YouTube Video',
-      author:  oe?.author_name || '',
+      title:   'YouTube Video',
+      author:  '',
       thumb:   `https://img.youtube.com/vi/${ytId}/hqdefault.jpg`,
       domain:  'youtube.com',
       favicon: 'https://www.youtube.com/favicon.ico',
@@ -44,24 +35,10 @@ async function fetchLinkPreview(url){
     return lp;
   }
 
-  // ── Genel site: allorigins proxy ────────────────────────────────
-  try{
-    const proxy = `https://api.allorigins.win/get?url=${encodeURIComponent(url)}`;
-    const r = await fetch(proxy, {signal: AbortSignal.timeout(6000)});
-    if(!r.ok) return null;
-    const j = await r.json();
-    const html = j.contents || '';
-    const doc = new DOMParser().parseFromString(html, 'text/html');
-    const g = (sel, attr) => { const el=doc.querySelector(sel); return el?(attr?el.getAttribute(attr):el.textContent?.trim()):null; };
-    const title  = g('meta[property="og:title"]','content') || g('meta[name="twitter:title"]','content') || g('title') || '';
-    const desc   = g('meta[property="og:description"]','content') || g('meta[name="description"]','content') || '';
-    const image  = g('meta[property="og:image"]','content') || g('meta[name="twitter:image"]','content') || null;
-    const domain = new URL(url).hostname.replace('www.','');
-    const favicon= `https://www.google.com/s2/favicons?domain=${domain}&sz=32`;
-    lp = { url, type:'general', title:title.substring(0,120), desc:desc.substring(0,200), image, domain, favicon };
-    _lpCache[url] = lp;
-    return lp;
-  }catch(e){ return null; }
+  // Genel siteler: önizleme yok. Eskiden allorigins vekil sunucusu kullanılıyordu; hem CSP
+  // tarafından engelleniyordu (hiç çalışmıyordu) hem de bağlantıyı üçüncü tarafa sızdıracaktı.
+  // Eski sürümlerden gelen 'general' önizlemeler yine de alınır ve çizilir (link_preview_update).
+  return null;
 }
 
 // ── Mesaj gönderildikten sonra URL varsa önizleme çek ────────────

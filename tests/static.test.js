@@ -42,6 +42,16 @@ test('every changelog bullet has an English translation in i18n.js', () => {
   assert.deepStrictEqual(missing, [], 'untranslated changelog lines');
 });
 
+test('no script fetches an https host that connect-src does not allow', () => {
+  const csp = html.match(/connect-src([^;]*);/)[1];
+  const hosts = [];
+  for (const f of fs.readdirSync(root).filter(x => x.endsWith('.js') && !/^(mqtt\.min|sw)\.js$/.test(x))) {
+    for (const m of read(f).matchAll(/fetch\(\s*[`'"]https?:\/\/([^\/`'"?$]+)/g)) hosts.push(f + ': ' + m[1]);
+  }
+  const bad = hosts.filter(h => !csp.includes(h.split(': ')[1]));
+  assert.deepStrictEqual(bad, [], 'would be blocked by connect-src (and leak URLs to third parties)');
+});
+
 test('CSP is defined and forbids framing and object embeds', () => {
   const csp = JSON.parse(read('vercel.json')).headers[0].headers.find(h => h.key === 'Content-Security-Policy').value;
   for (const d of ["default-src 'self'", "object-src 'none'", "frame-ancestors 'none'", "base-uri 'self'"]) assert.ok(csp.includes(d), d);

@@ -199,29 +199,26 @@ test('extractYoutubeId recognizes watch, shorts, embed, live and youtu.be links 
     assert.strictEqual(api.extractYoutubeId(u), null, u);
 });
 
-test('fetchLinkPreview: YouTube uses oEmbed with a fixed thumbnail and results are cached', async () => {
+test('fetchLinkPreview: YouTube builds a fixed thumbnail preview without any network request, cached', async () => {
   let fetches = 0;
-  const { api } = sandbox(['fetchLinkPreview', 'extractYoutubeId', 'fetchYoutubeOEmbed'], {
-    fetch: async () => { fetches++; return { ok: true, json: async () => ({ title: 'Video', author_name: 'Kanal' }) }; },
-    AbortSignal: { timeout: () => undefined },
-  });
+  const { api } = sandbox(['fetchLinkPreview', 'extractYoutubeId'], { fetch: async () => { fetches++; throw new Error('must not be called'); } });
   const url = 'https://youtu.be/dQw4w9WgXcQ';
   const a = await api.fetchLinkPreview(url), b = await api.fetchLinkPreview(url);
-  assert.deepStrictEqual(J({ type: a.type, title: a.title, author: a.author, thumb: a.thumb }), { type: 'youtube', title: 'Video', author: 'Kanal', thumb: 'https://img.youtube.com/vi/dQw4w9WgXcQ/hqdefault.jpg' });
-  assert.strictEqual(a, b); assert.strictEqual(fetches, 1, 'second call served from cache');
+  assert.deepStrictEqual(J({ type: a.type, title: a.title, thumb: a.thumb, domain: a.domain }), { type: 'youtube', title: 'YouTube Video', thumb: 'https://img.youtube.com/vi/dQw4w9WgXcQ/hqdefault.jpg', domain: 'youtube.com' });
+  assert.strictEqual(a, b); assert.strictEqual(fetches, 0, 'CSP forbids third party fetches, so none are attempted');
 });
 
-test('fetchLinkPreview: oEmbed failure falls back to a generic YouTube title; page failures return null', async () => {
-  const bad = { fetch: async () => { throw new Error('blocked by CSP'); }, AbortSignal: { timeout: () => undefined } };
-  const { api } = sandbox(['fetchLinkPreview', 'extractYoutubeId', 'fetchYoutubeOEmbed'], bad);
-  assert.strictEqual((await api.fetchLinkPreview('https://youtu.be/dQw4w9WgXcQ')).title, 'YouTube Video');
+test('fetchLinkPreview: ordinary pages get no preview and no request is made', async () => {
+  let fetches = 0;
+  const { api } = sandbox(['fetchLinkPreview', 'extractYoutubeId'], { fetch: async () => { fetches++; return { ok: true, json: async () => ({}) }; } });
   assert.strictEqual(await api.fetchLinkPreview('https://example.com/some/long/page'), null);
+  assert.strictEqual(fetches, 0);
 });
 
 test('enrichWithLinkPreview attaches the preview to the message and tells the peer', async () => {
   const env = appEnv(); env.db.messages.ali_bob = [{ id: 'm1', from: 'ali', text: 'bak https://youtu.be/dQw4w9WgXcQ' }];
   Object.assign(env.g, { fetch: async () => ({ ok: true, json: async () => ({ title: 'T' }) }), AbortSignal: { timeout: () => undefined } });
-  const { api } = sandbox(['enrichWithLinkPreview', 'fetchLinkPreview', 'extractYoutubeId', 'fetchYoutubeOEmbed'], env.g);
+  const { api } = sandbox(['enrichWithLinkPreview', 'fetchLinkPreview', 'extractYoutubeId'], env.g);
   await api.enrichWithLinkPreview('m1', env.db.messages.ali_bob[0].text, 'ali_bob');
   assert.strictEqual(env.db.messages.ali_bob[0].linkPreview.type, 'youtube');
   assert.strictEqual(env.calls.broadcast.at(-1).type, 'link_preview_update');
