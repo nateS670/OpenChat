@@ -222,8 +222,12 @@ const CHANGELOG_HTML = `
   <div style="font-weight:800;color:var(--primary);font-size:14px;margin-bottom:6px">Sürüm 3.8.2</div>
   <ul style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:5px">
     <li>🔒 Güvenlik: Mesaj imzası artık dosya içeriğini, dosya boyutunu ve cevap alıntısını da kapsıyor — yolda değiştirilen bir mesaj doğrulamadan geçmiyor (eski sürümlerle uyumlu)</li>
+    <li>ℹ️ Güvenlik: Daha önce tam kapsamlı imza gönderen biri imzasız bir mesaj atarsa mesajın yanında yumuşak bir "Eski imza biçimi" rozeti çıkar</li>
     <li>💬 Düzeltme: Cevap alıntısı artık gönderenin yazdığı metinden değil, cihazındaki asıl mesajdan gösteriliyor; bulunamayan alıntılar soluk ve "doğrulanamadı" notuyla işaretleniyor</li>
-    <li>🧱 Altyapı: Uygulama kodu daha küçük ve test edilebilir parçalara ayrıldı; otomatik testler (kimlik, mesaj imzası, arama, görüntü, depolama, güvenli çizim) eklendi — görünür bir değişiklik yok</li>
+    <li>📊 Düzeltme: Anketler oy verdikten sonra artık küçülmüyor</li>
+    <li>🔗 Gizlilik: Link önizleme artık üçüncü taraf sitelere hiç istek göndermiyor (YouTube bağlantılarında küçük resim gösterilir)</li>
+    <li>🎨 Arayüz: Giriş sayfasının sol paneli aydınlık temada artık beyaz</li>
+    <li>🧱 Altyapı: Uygulama kodu (arama, ağ, depolama, çizim) daha küçük ve test edilebilir parçalara ayrıldı; otomatik testler eklendi — görünür bir değişiklik yok</li>
   </ul>
 </div>
 <div style="margin-bottom:18px">

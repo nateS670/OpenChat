@@ -1566,7 +1566,7 @@ html:not(.dark) .gs-item.active{background:rgba(255,123,123,.10)}
 .poll-box{background:var(--panel);width:420px;max-width:95vw;border-radius:16px;padding:24px;border:1px solid var(--border)}
 .poll-opt-row{display:flex;gap:8px;margin-bottom:8px;align-items:center}
 .poll-opt-row input{flex:1}
-.poll-msg{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:14px;margin-top:4px}
+.poll-msg{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:14px;margin-top:4px;min-width:min(280px,64vw);box-sizing:border-box}  /* sabit en az genişlik: seçenek etiketleri absolute olduğundan balon oy verince büzülüyordu */
 .poll-question{font-weight:700;font-size:14px;margin-bottom:10px;color:var(--text)}
 .poll-option{margin-bottom:8px;cursor:pointer}
 .poll-bar-wrap{background:var(--input-bg);border-radius:8px;height:32px;overflow:hidden;position:relative;border:1px solid var(--border)}
@@ -1944,6 +1944,32 @@ html.dark .af-lang-b[aria-pressed="true"]{color:#1A0505!important}
   .ab-feat:hover{background:rgba(255,255,255,.09);transform:translateY(-2px)}
   .ab-feat span{width:34px;height:34px;border-radius:10px;background:rgba(255,123,123,.16);display:flex;align-items:center;justify-content:center;font-size:16px}
   .ab-feat p{margin:0;font-size:12.5px;line-height:1.45;color:rgba(255,255,255,.78)}
+
+  /* — Aydınlık tema: sol marka paneli beyaz (karanlıkta yukarıdaki koyu hali kalır) — */
+  html:not(.dark) #authBrand{
+    color:#2D1414;
+    background:
+      radial-gradient(900px 620px at 12% 8%,rgba(255,123,123,.16),transparent 60%),
+      radial-gradient(760px 540px at 92% 96%,rgba(255,123,123,.12),transparent 55%),
+      linear-gradient(160deg,#ffffff 0%,#fff7f7 60%,#ffeeee 100%);
+    border-right:1px solid rgba(45,20,20,.08);
+  }
+  html:not(.dark) .ab-glow{opacity:.22}
+  html:not(.dark) .ab-grid{opacity:.7;background-image:linear-gradient(rgba(45,20,20,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(45,20,20,.05) 1px,transparent 1px)}
+  html:not(.dark) .ab-word,html:not(.dark) .ab-title,html:not(.dark) .ab-win-t b{color:#2D1414}
+  html:not(.dark) .ab-title em{background:linear-gradient(90deg,#FF5A5A,#E03131);-webkit-background-clip:text;background-clip:text;color:transparent}
+  html:not(.dark) .ab-sub{color:rgba(45,20,20,.7)}
+  html:not(.dark) .ab-pill{background:rgba(255,123,123,.12);border-color:rgba(255,123,123,.4);color:#9b2c2c}
+  html:not(.dark) .ab-win{background:rgba(255,255,255,.85);border-color:rgba(45,20,20,.1);box-shadow:0 24px 56px rgba(120,40,40,.16),inset 0 1px 0 #fff}
+  html:not(.dark) .ab-win-h{border-bottom-color:rgba(45,20,20,.1)}
+  html:not(.dark) .ab-win-t small{color:rgba(45,20,20,.6)}
+  html:not(.dark) .ab-live{color:#157a3d;background:rgba(21,122,61,.1)}
+  html:not(.dark) .ab-b.in{background:#f3e6e6;color:#2D1414}
+  html:not(.dark) .ab-typing i{background:rgba(45,20,20,.5)}
+  html:not(.dark) .ab-float{background:#fff;border-color:rgba(255,123,123,.55);color:#c53030;box-shadow:0 10px 26px rgba(120,40,40,.18)}
+  html:not(.dark) .ab-feat{background:rgba(255,255,255,.7);border-color:rgba(45,20,20,.1)}
+  html:not(.dark) .ab-feat:hover{background:#fff}
+  html:not(.dark) .ab-feat p{color:rgba(45,20,20,.8)}
 
   @keyframes abDrift{from{transform:translate(0,0) scale(1)}to{transform:translate(50px,36px) scale(1.15)}}
   @keyframes abBob{0%,100%{transform:rotate(-1.6deg) translateY(0)}50%{transform:rotate(-1.6deg) translateY(-8px)}}
@@ -2891,7 +2917,7 @@ html.dark .af-lang-b[aria-pressed="true"]{color:#1A0505!important}
   </div>
 </div>
 
-<script src="i18n.js" integrity="sha384-1UpzkHKtNwhhuCMhotodUC0efJ5b2hmNCD967v7Z05gIhqJrzJoSegyQIh3L0CVi" crossorigin="anonymous"></script>
+<script src="i18n.js" integrity="sha384-wp3d49AeNp950/eAbIPn8FBbrEqVIMcOEFYxDZCjC+j45QTyBCkSslD/27/+YtyN" crossorigin="anonymous"></script>
 <script src="utils.js"></script>
 <script src="crypto.js"></script>
 <script src="sounds.js"></script>

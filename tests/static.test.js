@@ -42,6 +42,11 @@ test('every changelog bullet has an English translation in i18n.js', () => {
   assert.deepStrictEqual(missing, [], 'untranslated changelog lines');
 });
 
+test('login brand panel has a light-theme variant (white) next to the dark one', () => {
+  assert.ok(/html:not\(\.dark\) #authBrand\s*\{[^}]*#ffffff/.test(html), 'light variant missing');
+  assert.ok(/linear-gradient\(160deg,#2b0a0a/.test(html), 'dark variant must stay');
+});
+
 test('no script fetches an https host that connect-src does not allow', () => {
   const csp = html.match(/connect-src([^;]*);/)[1];
   const hosts = [];

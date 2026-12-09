@@ -123,6 +123,23 @@ async function check(name, fn) {
     assert.deepStrictEqual(out.map(o => o.warn), [false, false, true], JSON.stringify(out));
   });
 
+  await check('poll bubble keeps its width when you vote (no shrinking)', async () => {
+    const out = await en.page.evaluate(async () => {
+      const mk = voters => ({ id: 'p1', from: 'bob', time: '10:00', type: 'poll', text: 'q', poll: { question: 'Kisa?', options: [{ text: 'A', voters }, { text: 'B', voters: [] }] } });
+      const db = { users: {}, groups: {}, messages: { ali_bob: [mk([])] } };
+      const oldDB = window.getDB; window.getDB = () => db;
+      ME = { user_id: 'ali' }; chatType = 'private'; chatId = 'bob';
+      const w = () => document.querySelector('#chatMsgs .poll-msg').closest('.msg').getBoundingClientRect().width;
+      try {
+        renderChat(); await new Promise(r => setTimeout(r, 200)); const before = w();
+        db.messages.ali_bob = [mk(['ali'])]; renderChat(); await new Promise(r => setTimeout(r, 200)); const after = w();
+        return { before, after };
+      } finally { window.getDB = oldDB; }
+    });
+    assert.ok(Math.abs(out.before - out.after) < 1, JSON.stringify(out));
+    assert.ok(out.before >= 240, 'poll is wide enough to read: ' + JSON.stringify(out));
+  });
+
   await check('renderChat escapes hostile message text, file names (no injected elements or handlers)', async () => {
     const out = await en.page.evaluate(async () => {
       const bad = '<img src=x onerror="window.__xss=1"><b id=pwn>x</b>';

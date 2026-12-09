@@ -1,24 +1,20 @@
 # Changelog
 
-## Unreleased
-
-### Tooling
-- The network layer moved verbatim from `app.js` to `dc.js` (WebRTC DataChannel signalling, connect/close, MQTT fallback send) and `net.js` (MQTT connection and backoff, `broadcast` routing, outbox, ICE and server configuration), with tests for routing (MQTT only for signalling, P2P with sender id, outbox when no channel, rate limit, qos), outbox flushing and backoff. `app.js` is now about 6,500 lines.
-
-### Security
-- A sender who has already sent you a valid `sig2` signature is remembered on this device. If a later message from that sender has no `sig2`, it gets a soft "Old signature format" badge (not the red warning), because file and quote content are no longer covered by the signature; this can also happen when the sender writes from an older device.
-
-### Fixed
-- The wake lock `visibilitychange` listener was added again for every call and piled up; it is now registered once.
-- Link previews: the requests to `api.allorigins.win` and YouTube oEmbed were always blocked by the CSP (`connect-src`), so ordinary pages never got a preview. They are removed instead of widening the CSP, which also avoids sending links and IP addresses to a third party. YouTube links keep their thumbnail with a generic title; previews received from older versions are still shown. A static test now fails if a script fetches a host that `connect-src` does not allow.
-
 ## 3.8.2 (beta)
 
 ### Security
 - Chat messages now carry a second signature, `sig2`, next to the existing `sig`. It covers the file content (SHA-256 of `fileData`), `fileSize`, the `replyTo` quote and uses an unambiguous encoding, closing three gaps of the v1 signature (see `docs/design/message-signature-coverage.md`). `sig` is unchanged, so older clients keep verifying messages and show no false warnings. Coverage is complete only between updated clients.
 - When `sig2` is present only `sig2` is verified; a message whose `sig2` fails is flagged even if `sig` is valid.
-
 - Reply previews take the author and text of the quoted message from the local copy, so a sender can no longer show a made up quote for a message you have. Quotes for messages not found on this device are shown in italics with a tooltip saying they could not be verified.
+- A sender who has already sent you a valid `sig2` signature is remembered on this device. If a later message from that sender has no `sig2`, it gets a soft "Old signature format" badge (not the red warning), because file and quote content are no longer covered by the signature; this can also happen when the sender writes from an older device.
+
+### Fixed
+- Polls no longer shrink after you vote: the bubble keeps a fixed minimum width (the option labels are absolutely positioned, so the bubble used to be sized by the "tap to vote" line, which disappears after voting).
+- The wake lock `visibilitychange` listener was added again for every call and piled up; it is now registered once.
+- Link previews: the requests to `api.allorigins.win` and YouTube oEmbed were always blocked by the CSP (`connect-src`), so ordinary pages never got a preview. They are removed instead of widening the CSP, which also avoids sending links and IP addresses to a third party. YouTube links keep their thumbnail with a generic title; previews received from older versions are still shown. A static test now fails if a script fetches a host that `connect-src` does not allow.
+
+### Interface
+- Login page: in the light theme the left brand panel is now white (dark theme unchanged).
 
 ### Tooling
 - Pure helpers (HTML escaping, URL sanitizers, base64/hex, key fingerprint) moved verbatim from `app.js` to `utils.js` and unit tested.
@@ -27,6 +23,7 @@
 - Two peer WebRTC call test (`tests/call.test.js`): two real browser pages place a call through the real app code; mutation checks confirm it catches the old one way video bug and a missing busy reply.
 - API handler and middleware tests.
 - Protocol characterization tests (signatures v1/v2, AES-GCM wire format, PBKDF2, replay protection, identity pinning, passport verification) run against the real `app.js` functions.
+- The network layer moved verbatim from `app.js` to `dc.js` (WebRTC DataChannel signalling, connect/close, MQTT fallback send) and `net.js` (MQTT connection and backoff, `broadcast` routing, outbox, ICE and server configuration), with tests for routing (MQTT only for signalling, P2P with sender id, outbox when no channel, rate limit, qos), outbox flushing and backoff. `app.js` is now about 6,500 lines.
 
 ## 3.8.1 (beta)
 

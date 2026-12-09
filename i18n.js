@@ -92,8 +92,12 @@
     "Sürüm 3.8.2'de neler değişti": "What changed in version 3.8.2",
     "Sürüm 3.8.2": "Version 3.8.2",
     "🔒 Güvenlik: Mesaj imzası artık dosya içeriğini, dosya boyutunu ve cevap alıntısını da kapsıyor — yolda değiştirilen bir mesaj doğrulamadan geçmiyor (eski sürümlerle uyumlu)": "🔒 Security: The message signature now also covers the file content, file size and the reply quote — a message altered in transit fails verification (compatible with older versions)",
+    "ℹ️ Güvenlik: Daha önce tam kapsamlı imza gönderen biri imzasız bir mesaj atarsa mesajın yanında yumuşak bir \"Eski imza biçimi\" rozeti çıkar": "ℹ️ Security: If someone who sent you full-coverage signatures before sends a message without one, a soft \"Old signature format\" badge appears next to the message",
     "💬 Düzeltme: Cevap alıntısı artık gönderenin yazdığı metinden değil, cihazındaki asıl mesajdan gösteriliyor; bulunamayan alıntılar soluk ve \"doğrulanamadı\" notuyla işaretleniyor": "💬 Fix: A reply quote is now taken from the original message on your device instead of the text the sender wrote; quotes that cannot be found are dimmed and marked \"could not be verified\"",
-    "🧱 Altyapı: Uygulama kodu daha küçük ve test edilebilir parçalara ayrıldı; otomatik testler (kimlik, mesaj imzası, arama, görüntü, depolama, güvenli çizim) eklendi — görünür bir değişiklik yok": "🧱 Under the hood: The app code was split into smaller, testable parts and automated tests (identity, message signature, calls, video, storage, safe rendering) were added — no visible change",
+    "📊 Düzeltme: Anketler oy verdikten sonra artık küçülmüyor": "📊 Fix: Polls no longer shrink after you vote",
+    "🔗 Gizlilik: Link önizleme artık üçüncü taraf sitelere hiç istek göndermiyor (YouTube bağlantılarında küçük resim gösterilir)": "🔗 Privacy: Link previews no longer send any request to third party sites (YouTube links show a thumbnail)",
+    "🎨 Arayüz: Giriş sayfasının sol paneli aydınlık temada artık beyaz": "🎨 Interface: The left panel of the login page is now white in the light theme",
+    "🧱 Altyapı: Uygulama kodu (arama, ağ, depolama, çizim) daha küçük ve test edilebilir parçalara ayrıldı; otomatik testler eklendi — görünür bir değişiklik yok": "🧱 Under the hood: The app code (calls, network, storage, rendering) was split into smaller, testable parts and automated tests were added — no visible change",
     // ── 3.8.1 (Yenilikler + yeni ekran metinleri) ──────────────────
     "Sürüm 3.8.1'de neler değişti": "What changed in version 3.8.1",
     "Sürüm 3.8.1": "Version 3.8.1",
