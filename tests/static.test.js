@@ -43,7 +43,7 @@ test('every changelog bullet has an English translation in i18n.js', () => {
 });
 
 test('login brand panel has a light-theme variant (white) next to the dark one', () => {
-  assert.ok(/html:not\(\.dark\) #authBrand\s*\{[^}]*#ffffff/.test(html), 'light variant missing');
+  assert.ok(/html:not\(\.dark\) #authBrand\s*\{[^}]*#fffafa/.test(html), 'light variant missing');
   assert.ok(/linear-gradient\(160deg,#2b0a0a/.test(html), 'dark variant must stay');
 });
 
