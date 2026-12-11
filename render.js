@@ -154,9 +154,8 @@ function renderChat(){
       contentHTML = renderPollHTML(m, me);
     } else {
       // Normal metin + link önizleme
-      let txt = escHtml(m.text||'');
-      // URL'leri tıklanabilir yap
-      txt = txt.replace(/(https?:\/\/[^\s<>"]+)/g,'<a href="$1" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline;opacity:.85" data-act="_uiNoop" data-stop="1">$1</a>');
+      // [3.8.2] Güvenli biçimlendirme + bağlantılar (utils.js: formatMsgText; önce kaçış)
+      const txt = formatMsgText(m.text||'');
       contentHTML=`<span class="msg-text">${txt}${editedHTML}</span>`;
       // Link önizleme kartı
       if(m.linkPreview){

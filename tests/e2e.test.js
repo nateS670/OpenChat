@@ -140,6 +140,25 @@ async function check(name, fn) {
     assert.ok(out.before >= 240, 'poll is wide enough to read: ' + JSON.stringify(out));
   });
 
+  await check('renderChat formats messages (bold, code, link) and keeps hostile markup inert', async () => {
+    const out = await en.page.evaluate(async () => {
+      const db = { users: {}, groups: {}, messages: { ali_bob: [
+        { id: 'f1', from: 'bob', text: 'a **kalın** `kod` https://example.com/x_y_.', time: '10:00' },
+        { id: 'f2', from: 'bob', text: '**<img src=x onerror="window.__xss2=1">** `<b id=pwn2>`', time: '10:01' },
+      ] } };
+      const oldDB = window.getDB; window.getDB = () => db;
+      ME = { user_id: 'ali' }; chatType = 'private'; chatId = 'bob';
+      try { renderChat(); } finally { window.getDB = oldDB; }
+      await new Promise(r => setTimeout(r, 300));
+      const t = [...document.querySelectorAll('#chatMsgs .msg-text')];
+      return { bold: t[0].querySelectorAll('b').length, code: t[0].querySelectorAll('code.md-code').length,
+        href: t[0].querySelector('a')?.getAttribute('href'), linkText: t[0].querySelector('a')?.textContent,
+        img: document.querySelectorAll('#chatMsgs img[src="x"]').length, pwn: !!document.getElementById('pwn2'), xss: window.__xss2 === 1,
+        shown: t[1].textContent.includes('onerror') };
+    });
+    assert.deepStrictEqual(out, { bold: 1, code: 1, href: 'https://example.com/x_y_', linkText: 'https://example.com/x_y_', img: 0, pwn: false, xss: false, shown: true });
+  });
+
   await check('renderChat escapes hostile message text, file names (no injected elements or handlers)', async () => {
     const out = await en.page.evaluate(async () => {
       const bad = '<img src=x onerror="window.__xss=1"><b id=pwn>x</b>';

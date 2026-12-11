@@ -97,3 +97,55 @@ test('_resolveReplyQuote tolerates malformed input', () => {
   assert.strictEqual(u._resolveReplyQuote({ id: 'm1' }, null).verified, false, 'no message list');
   assert.strictEqual(u._resolveReplyQuote({ id: 'm1' }, [null, { id: 'm1', from: 'a', text: 't' }]).verified, true, 'skips null entries');
 });
+
+// ───────── formatMsgText ─────────
+const F = t => u.formatMsgText(t);
+test('formatMsgText: bold, italic, strike, inline code, code block and quote', () => {
+  assert.strictEqual(F('a **kalın** b'), 'a <b>kalın</b> b');
+  assert.strictEqual(F('a *eğik* b'), 'a <i>eğik</i> b');
+  assert.strictEqual(F('a _eğik_ b'), 'a <i>eğik</i> b');
+  assert.strictEqual(F('~~sil~~'), '<s>sil</s>');
+  assert.strictEqual(F('`x < y`'), '<code class="md-code">x &lt; y</code>');
+  assert.strictEqual(F('```a **b** c```'), '<code class="md-block">a **b** c</code>', 'no formatting inside code');
+  assert.strictEqual(F('> alıntı\nsonra'), '<span class="md-quote">alıntı</span>sonra');
+});
+test('formatMsgText: ordinary text is unchanged apart from escaping; snake_case, math and lone markers stay', () => {
+  for (const t of ['merhaba dünya', 'snake_case_name ve other_var', '2 * 3 * 4', 'a ** b', '5 * 3', 'tek * yıldız', '_ tek', 'foo_bar_ baz', 'x_y_z_', 'a~~ b', 'e-posta: a@b.com'])
+    assert.strictEqual(F(t), u.escHtml(t), t);
+  assert.strictEqual(F('a & b <c>'), 'a &amp; b &lt;c&gt;');
+  assert.strictEqual(F(''), ''); assert.strictEqual(F(null), '');
+});
+test('formatMsgText: links are safe, trimmed of trailing punctuation and not formatted inside', () => {
+  assert.strictEqual(F('bak https://a.com/x_y_z, tamam'), 'bak <a href="https://a.com/x_y_z" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;opacity:.85" data-act="_uiNoop" data-stop="1">https://a.com/x_y_z</a>, tamam');
+  assert.ok(F('(https://a.com/p_(q)_r)').includes('>https://a.com/p_(q)_r</a>)'), 'balanced parentheses stay in the URL');
+  assert.ok(F('https://a.com/?a=1&b=2').includes('href="https://a.com/?a=1&amp;b=2"'), 'ampersands in href are escaped');
+  assert.ok(!/<a /.test(F('javascript:alert(1) ve data:text/html,x')), 'no link for other schemes');
+  assert.ok(F('https://a.com/?q="><img src=x onerror=alert(1)>').includes('href="https://a.com/?q='), 'URL stops at the quote');
+  assert.ok(!/<img/.test(F('https://a.com/?q="><img src=x onerror=alert(1)>')));
+  assert.strictEqual(F('`https://a.com`'), '<code class="md-code">https://a.com</code>', 'URL inside code is not linked');
+});
+test('formatMsgText: placeholder characters in input cannot forge stored fragments', () => {
+  const out = F('\u00000\u0000 `<img onerror=1>`');
+  assert.ok(!out.includes('\u0000') && !/<img/.test(out), out);
+  assert.strictEqual(out, '0 <code class="md-code">&lt;img onerror=1&gt;</code>', 'NULs are dropped, so the digits are just text and nothing is duplicated');
+});
+test('formatMsgText: output only contains whitelisted tags, for hostile and random input', () => {
+  const TAGS = [/^<\/?(b|i|s|code|span)>$/, /^<code class="md-(code|block)">$/, /^<span class="md-quote">$/,
+    /^<a href="https?:\/\/[^"<>]*" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;opacity:\.85" data-act="_uiNoop" data-stop="1">$/, /^<\/a>$/];
+  const check = out => {
+    const rest = out.replace(/<[^<>]*>/g, tag => { assert.ok(TAGS.some(r => r.test(tag)), 'unexpected tag: ' + tag + ' in ' + out); return ''; });
+    assert.ok(!/[<>]/.test(rest), 'stray angle bracket in ' + out);
+    assert.ok(!/[<>"']/.test(out.replace(/<[^<>]*>/g, '')), 'unescaped quote/bracket in text of ' + out);
+  };
+  const hostile = ['<script>alert(1)</script>', '**<img src=x onerror=alert(1)>**', '`</code><script>x</script>`', '```</code><b onclick=1>```', '*"><svg onload=1>*',
+    'https://a.com/"onmouseover="alert(1)', 'https://a.com/\'><script>', '> <b>x</b>', '~~<i>x</i>~~', '_<u>_', 'https://x.y/&quot;onerror=1', '**a**b**c**', '***x***', '`a`b`c`', '```a```b```'];
+  hostile.forEach(t => check(F(t)));
+  let seed = 12345; const rnd = n => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) % n;
+  const alphabet = ['*', '_', '~', '`', '>', '<', '"', "'", '&', ' ', '\n', 'a', 'b', 'https://a.b/', '(', ')', '```', '**', '~~', '\u0000', 'x_y'];
+  for (let i = 0; i < 3000; i++) { let t = ''; for (let j = rnd(40); j >= 0; j--) t += alphabet[rnd(alphabet.length)]; check(F(t)); }
+});
+test('formatMsgText: pathological input finishes quickly', () => {
+  const t0 = Date.now();
+  for (const t of ['*'.repeat(20000), '_a'.repeat(10000), '**' + 'a '.repeat(5000), '`'.repeat(20000), '~~' + 'x'.repeat(20000), '```' + 'a'.repeat(20000), 'https://a.com/' + '('.repeat(10000), '> '.repeat(5000)]) F(t);
+  assert.ok(Date.now() - t0 < 2000, 'took ' + (Date.now() - t0) + 'ms');
+});

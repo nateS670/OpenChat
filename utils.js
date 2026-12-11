@@ -134,3 +134,44 @@ function _resolveReplyQuote(replyTo, msgs){
   }
   return { from: typeof rt.from === 'string' ? rt.from : '', text: typeof rt.text === 'string' ? rt.text : '', verified: false };
 }
+
+// ── Mesaj metni biçimlendirme (3.8.2) ─────────────────────────────────────
+// Girdi ham metindir; çıktı HER ZAMAN güvenli HTML'dir: kullanıcı metni yalnızca escHtml ile
+// geçer, etiketler sabit bir listeden gelir (b, i, s, code, span, a) ve tek öznitelik içeren
+// bağlantı etiketinin href'i sanitizeLinkUrl'den geçer.
+// Sıra önemli: (1) kod blokları ve satır içi kod, (2) bağlantılar — ikisi de yer tutucuya
+// alınır, böylece içlerinde biçimlendirme yapılmaz; (3) kalan metin kaçırılır; (4) vurgu;
+// (5) alıntı; (6) yer tutucular geri konur. Vurgu desenleri sınırlı uzunlukta (ReDoS yok).
+function formatMsgText(raw){
+  let s = String(raw == null ? '' : raw).replace(/\u0000/g, '');
+  const stash = [];
+  const put = h => { stash.push(h); return '\u0000' + (stash.length - 1) + '\u0000'; };
+
+  s = s.replace(/```([\s\S]{1,4000}?)```/g, (m, c) => put('<code class="md-block">' + escHtml(c.replace(/^\n|\n$/g, '')) + '</code>'));
+  s = s.replace(/`([^`\n]{1,2000})`/g, (m, c) => put('<code class="md-code">' + escHtml(c) + '</code>'));
+
+  s = s.replace(/https?:\/\/[^\s<>"'`\u0000]+/g, m => {
+    let url = m, tail = '';
+    for(;;){
+      const last = url.slice(-1);
+      if(/[.,;:!?\]]/.test(last)){ tail = last + tail; url = url.slice(0, -1); continue; }
+      if(last === ')' && (url.match(/\)/g) || []).length > (url.match(/\(/g) || []).length){ tail = last + tail; url = url.slice(0, -1); continue; }
+      break;
+    }
+    const safe = sanitizeLinkUrl(url);
+    if(!safe) return m;
+    return put('<a href="' + safe + '" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;opacity:.85" data-act="_uiNoop" data-stop="1">' + escHtml(url) + '</a>') + tail;
+  });
+
+  s = escHtml(s);
+
+  if(s.length <= 8000){
+    s = s.replace(/\*\*([^\s*](?:[^\n*]{0,300}[^\s*])?)\*\*/g, '<b>$1</b>');
+    s = s.replace(/~~([^\s~](?:[^\n~]{0,300}[^\s~])?)~~/g, '<s>$1</s>');
+    s = s.replace(/(^|[^\w*])\*([^\s*](?:[^\n*]{0,300}[^\s*])?)\*(?![\w*])/g, '$1<i>$2</i>');
+    s = s.replace(/(^|[^\w_])_([^\s_](?:[^\n_]{0,300}[^\s_])?)_(?![\w_])/g, '$1<i>$2</i>');
+  }
+  s = s.replace(/^&gt; ?([^\n]*)(\n|$)/gm, '<span class="md-quote">$1</span>');
+
+  return s.replace(/\u0000(\d+)\u0000/g, (m, i) => stash[+i] || '');
+}
