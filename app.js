@@ -4464,6 +4464,18 @@ window.clearCustomStatus=function(e){
 // Bildirim & arama engelleme yardımcısı
 function isSilentMode(){ return myStatus==='busy'||myStatus==='dnd'||myStatus==='away'; }
 
+// ── PANODAN RESİM YAPIŞTIRMA (paste.js) ──────────────────────────
+// Yalnızca mesaj kutusunda ya da sayfa gövdesinde; diğer girişlerde (ayarlar, şifre...) dokunma.
+document.addEventListener('paste', e=>{
+  if(!ME||!chatId) return;
+  const t=e.target;
+  if(t && t!==$('msgInput') && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)||t.isContentEditable)) return;
+  const f=_pickPastedImage(e.clipboardData);
+  if(!f) return;
+  e.preventDefault();
+  _showPasteBar(f, chatId);
+});
+
 // ── DOSYA GÖNDERME ────────────────────────────────────────────────
 window.sendFile=async(input)=>{
   const files=[...input.files];

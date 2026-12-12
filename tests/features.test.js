@@ -644,3 +644,21 @@ test('_flushOutbox: sends over open channels, keeps the rest, drops entries olde
   assert.deepStrictEqual(sent, [{ c: 'private_msg', f: 'ali' }]);
   assert.deepStrictEqual(J(e.run('_outbox')).map(x => x.p.to), ['cem', 'global'], 'offline peer and untargeted stay queued; the stale one is gone');
 });
+
+// ───────── paste.js ─────────
+test('_pickPastedImage: only small raster images, and never when the clipboard also has text', () => {
+  const { api } = sandbox(['_pickPastedImage'], {});
+  const file = (type, size) => ({ type, size, name: 'x' });
+  const cd = (items, text = '') => ({ getData: t => (t === 'text/plain' ? text : ''), items: items.map(f => ({ kind: 'file', type: f.type, getAsFile: () => f })) });
+  const png = file('image/png', 1000);
+  assert.strictEqual(api._pickPastedImage(cd([png])), png);
+  assert.strictEqual(api._pickPastedImage(cd([file('image/svg+xml', 100)])), null, 'svg is refused');
+  assert.strictEqual(api._pickPastedImage(cd([file('application/pdf', 100)])), null);
+  assert.strictEqual(api._pickPastedImage(cd([file('text/html', 100)])), null);
+  assert.strictEqual(api._pickPastedImage(cd([file('image/png', 11 * 1024 * 1024)])), null, 'over 10MB');
+  assert.strictEqual(api._pickPastedImage(cd([file('image/png', 0)])), null, 'empty');
+  assert.strictEqual(api._pickPastedImage(cd([png], 'a1\tb2')), null, 'spreadsheet copy (text + image) stays a text paste');
+  assert.strictEqual(api._pickPastedImage(cd([file('image/svg+xml', 1), file('image/webp', 5)])).type, 'image/webp', 'first allowed image wins');
+  assert.strictEqual(api._pickPastedImage(null), null);
+  assert.strictEqual(api._pickPastedImage({ getData() { throw new Error('x'); } }), null, 'clipboard errors are tolerated');
+});

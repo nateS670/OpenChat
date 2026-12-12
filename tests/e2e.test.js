@@ -159,6 +159,35 @@ async function check(name, fn) {
     assert.deepStrictEqual(out, { bold: 1, code: 1, href: 'https://example.com/x_y_', linkText: 'https://example.com/x_y_', img: 0, pwn: false, xss: false, shown: true });
   });
 
+  await check('pasting an image shows a confirm bar; text pastes, other inputs and hostile types are ignored; chat switch cancels', async () => {
+    const out = await en.page.evaluate(async () => {
+      const sent = []; const realSend = window.sendFile; window.sendFile = inp => { sent.push(inp.files.map(f => f.type + ':' + f.size)); };
+      ME = ME || { user_id: 'ali' }; chatId = 'bob';
+      const png = new File([new Uint8Array([137, 80, 78, 71, 1, 2, 3])], 'p.png', { type: 'image/png' });
+      const svg = new File(['<svg onload=alert(1)/>'], 'x.svg', { type: 'image/svg+xml' });
+      const fire = (files, text, target) => {
+        const dt = new DataTransfer(); files.forEach(f => dt.items.add(f)); if (text) dt.setData('text/plain', text);
+        const ev = new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true });
+        (target || document.body).dispatchEvent(ev); return ev.defaultPrevented;
+      };
+      const bar = () => !!document.getElementById('pasteBar');
+      const r = {};
+      r.svgPrevented = fire([svg]); r.svgBar = bar();
+      r.textPrevented = fire([png], 'a\tb'); r.textBar = bar();
+      const other = document.createElement('input'); document.body.appendChild(other);
+      r.otherInputPrevented = fire([png], '', other); r.otherBar = bar(); other.remove();
+      r.pngPrevented = fire([png]); r.pngBar = bar();
+      r.label = document.getElementById('pasteBar')?.textContent;
+      document.getElementById('pasteCancelBtn').click(); r.afterCancel = bar(); r.sentAfterCancel = sent.length;
+      fire([png]); document.getElementById('pasteSendBtn').click(); r.sentOk = sent.slice(); r.afterSend = bar();
+      fire([png]); chatId = 'cem'; document.getElementById('pasteSendBtn').click(); r.sentAfterSwitch = sent.length;
+      chatId = 'bob'; window.sendFile = realSend; return r;
+    });
+    assert.deepStrictEqual(out, { svgPrevented: false, svgBar: false, textPrevented: false, textBar: false, otherInputPrevented: false, otherBar: false,
+      pngPrevented: true, pngBar: true, label: 'Panodaki resim bob sohbetine gönderilsin mi?Gönder✕', afterCancel: false, sentAfterCancel: 0,
+      sentOk: [['image/png:7']], afterSend: false, sentAfterSwitch: 1 });
+  });
+
   await check('renderChat escapes hostile message text, file names (no injected elements or handlers)', async () => {
     const out = await en.page.evaluate(async () => {
       const bad = '<img src=x onerror="window.__xss=1"><b id=pwn>x</b>';
