@@ -1164,6 +1164,7 @@ html.dark .tslider{background:#475569}
 }
 .call-ctrl button:hover{background:rgba(255,255,255,.2)!important;transform:scale(1.08)!important}
 .call-ctrl button.active-mute{background:#ef4444!important}
+.call-ctrl button#micCfgBtn{min-width:30px!important;width:30px!important;height:30px!important;font-size:15px!important;margin-left:-6px!important;opacity:.85;box-shadow:none!important}
 .call-ctrl button.active-deafen{background:#7c3aed!important}
 .call-ctrl button.active-video{background:#22c55e!important}
 #endCallBtn{background:#ed4245!important;min-width:70px!important;height:70px!important}
@@ -2801,6 +2802,7 @@ html.dark .af-lang-b[aria-pressed="true"]{color:#1A0505!important}
         <!-- Kontrol butonları -->
         <div class="call-ctrl">
           <button id="muteBtn" onclick="toggleMute()" title="Mikrofon">🎤</button>
+          <button id="micCfgBtn" type="button" title="Mikrofon ayarları (kısayol, bas-konuş)" aria-label="Mikrofon ayarları">⚙</button>
           <button id="deafenBtn" onclick="toggleDeafen()" title="Ses">🔊</button>
           <button id="videoBtn" onclick="toggleVideo()" title="Kamera Aç/Kapat" style="background:rgba(59,130,246,.35)!important">📷</button>
           <button id="screenBtn" title="Ekran Paylaş" style="background:rgba(59,130,246,.4)!important">🖥️</button>
@@ -2920,7 +2922,7 @@ html.dark .af-lang-b[aria-pressed="true"]{color:#1A0505!important}
   </div>
 </div>
 
-<script src="i18n.js" integrity="sha384-wp3d49AeNp950/eAbIPn8FBbrEqVIMcOEFYxDZCjC+j45QTyBCkSslD/27/+YtyN" crossorigin="anonymous"></script>
+<script src="i18n.js" integrity="sha384-Kk+jeUAJgfPthQApx3Dp6mSkc342HFFq26bcpwN4UuU44tJFWqRBLtCB4S9v/fXA" crossorigin="anonymous"></script>
 <script src="utils.js"></script>
 <script src="crypto.js"></script>
 <script src="sounds.js"></script>
@@ -2937,6 +2939,7 @@ html.dark .af-lang-b[aria-pressed="true"]{color:#1A0505!important}
 <script src="net.js"></script>
 <script src="render.js"></script>
 <script src="paste.js"></script>
+<script src="mic.js"></script>
 <script src="app.js"></script>
 <script src="chat-summary.js"></script>
 </body></html>

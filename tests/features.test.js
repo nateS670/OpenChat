@@ -662,3 +662,68 @@ test('_pickPastedImage: only small raster images, and never when the clipboard a
   assert.strictEqual(api._pickPastedImage(null), null);
   assert.strictEqual(api._pickPastedImage({ getData() { throw new Error('x'); } }), null, 'clipboard errors are tolerated');
 });
+
+// ───────── mic.js: shortcuts, push-to-talk ─────────
+const MIC_NAMES = ['_micOnKeyDown', '_micOnKeyUp', '_micOnFocusLost', '_micTick', '_micComboValid', '_micComboLabel', '_micComboMatches', '_micComboFromEvent', '_micParseCombo', '_micLoadPrefs', '_micSavePrefs', '_micPrefs', '_micIgnoreTarget', '_micSetMuted', '_micReleasePtt'];
+function micEnv({ prefs, active = true, muted = false } = {}) {
+  const store = prefs ? { oc_mic_prefs_v1: JSON.stringify(prefs) } : {};
+  const localStorage = { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } };
+  const s = sandbox(MIC_NAMES, { localStorage, isMuted: muted, _isCallActive: () => s.state.active, toggleMute: () => {}, document: { hidden: false }, navigator: {}, window: {}, showToast() {}, setTimeout, clearTimeout });
+  s.state = { active };
+  s.ctx.__tm = () => { s.run('isMuted = !isMuted'); };
+  s.run('toggleMute = __tm');
+  s.ctx.__ia = () => s.state.active; s.run('_isCallActive = __ia');
+  s.muted = () => s.run('isMuted');
+  const ev = (code, o = {}) => ({ code, altKey: false, shiftKey: false, ctrlKey: false, metaKey: false, repeat: false, target: { tagName: 'BODY' }, preventDefault() { this.prevented = true; }, ...o });
+  return { ...s, ev };
+}
+test('mic combos: parse, validate, label and match exactly', () => {
+  const { api, ev } = micEnv();
+  assert.ok(api._micComboValid('Alt+KeyM') && api._micComboValid('KeyV') && api._micComboValid('F4') && api._micComboValid('Space') && api._micComboValid('Alt+Shift+Digit1'));
+  for (const bad of ['', 'Ctrl+KeyW', 'Meta+KeyQ', 'Tab', 'Enter', 'Escape', 'Backspace', 'ShiftLeft', 'Alt', 'Alt+', 'Foo+KeyM', 'Key M', null, 'A'.repeat(50)]) assert.ok(!api._micComboValid(bad), String(bad));
+  assert.strictEqual(api._micComboLabel('Alt+KeyM'), 'Alt+M'); assert.strictEqual(api._micComboLabel('Space'), 'Boşluk'); assert.strictEqual(api._micComboLabel(''), 'Atanmamış');
+  assert.strictEqual(api._micComboFromEvent(ev('KeyM', { altKey: true })), 'Alt+KeyM');
+  assert.strictEqual(api._micComboFromEvent(ev('ShiftLeft', { shiftKey: true })), null, 'modifier alone is not a key');
+  assert.ok(api._micComboMatches('Alt+KeyM', ev('KeyM', { altKey: true })));
+  assert.ok(!api._micComboMatches('Alt+KeyM', ev('KeyM')) && !api._micComboMatches('KeyV', ev('KeyV', { shiftKey: true })) && !api._micComboMatches('KeyV', ev('KeyV', { ctrlKey: true })), 'modifiers must match exactly');
+});
+test('mic prefs: invalid or hostile stored values fall back to safe defaults; duplicate keys are resolved', () => {
+  const D = { mode: 'toggle', toggleKey: 'Alt+KeyM', pttKey: 'KeyV', pttDelay: 200, beep: true };
+  assert.deepStrictEqual(J(micEnv().api._micLoadPrefs()), D);
+  assert.deepStrictEqual(J(micEnv({ prefs: { mode: 'x', toggleKey: 'Ctrl+KeyW', pttKey: '<script>', pttDelay: 99999, beep: 'yes' } }).api._micLoadPrefs()), D);
+  const e = micEnv(); e.ctx.localStorage.setItem('oc_mic_prefs_v1', '{bad'); assert.deepStrictEqual(J(e.api._micLoadPrefs()), D);
+  assert.deepStrictEqual(J(micEnv({ prefs: { mode: 'ptt', toggleKey: '', pttKey: 'KeyB', pttDelay: 0, beep: false } }).api._micLoadPrefs()), { mode: 'ptt', toggleKey: '', pttKey: 'KeyB', pttDelay: 0, beep: false }, 'valid values and an empty toggle key are kept');
+  assert.notStrictEqual(micEnv({ prefs: { toggleKey: 'KeyV', pttKey: 'KeyV' } }).api._micLoadPrefs().toggleKey, 'KeyV', 'same key for both is not allowed');
+});
+test('mic toggle key: flips the mic only during a call, ignores auto-repeat and plain keys while typing', () => {
+  const e = micEnv();
+  e.api._micOnKeyDown(e.ev('KeyM', { altKey: true })); assert.strictEqual(e.muted(), true);
+  e.api._micOnKeyDown(e.ev('KeyM', { altKey: true, repeat: true })); assert.strictEqual(e.muted(), true, 'repeat ignored');
+  e.api._micOnKeyDown(e.ev('KeyM', { altKey: true })); assert.strictEqual(e.muted(), false);
+  const ev = e.ev('KeyM', { altKey: true }); e.api._micOnKeyDown(ev); assert.ok(ev.prevented);
+  e.state.active = false; e.api._micOnKeyDown(e.ev('KeyM', { altKey: true })); assert.strictEqual(e.muted(), true, 'no call => untouched');
+  const t = micEnv({ prefs: { toggleKey: 'KeyK' } }); t.api._micOnKeyDown(t.ev('KeyK', { target: { tagName: 'INPUT' } })); assert.strictEqual(t.muted(), false, 'plain key in a text field types, it is not a shortcut');
+  t.api._micOnKeyDown(t.ev('KeyK')); assert.strictEqual(t.muted(), true);
+  const a = micEnv(); a.api._micOnKeyDown(a.ev('KeyM', { altKey: true, target: { tagName: 'INPUT' } })); assert.strictEqual(a.muted(), true, 'Alt combos work while typing');
+});
+test('mic push-to-talk: open while held, closes on release (with delay), and always on focus loss', async () => {
+  const e = micEnv({ prefs: { mode: 'ptt', pttKey: 'KeyV', pttDelay: 0, toggleKey: 'Alt+KeyM' }, muted: true });
+  e.api._micOnKeyDown(e.ev('KeyV')); assert.strictEqual(e.muted(), false, 'held => talking');
+  e.api._micOnKeyDown(e.ev('KeyV', { repeat: true })); assert.strictEqual(e.muted(), false);
+  e.api._micOnKeyUp(e.ev('KeyV')); assert.strictEqual(e.muted(), true, 'released => muted');
+  e.api._micOnKeyDown(e.ev('KeyV')); e.api._micOnFocusLost(); assert.strictEqual(e.muted(), true, 'window lost focus while held => muted at once');
+  e.api._micOnKeyUp(e.ev('KeyV')); assert.strictEqual(e.muted(), true);
+  const typing = micEnv({ prefs: { mode: 'ptt', pttDelay: 0 }, muted: true }); typing.api._micOnKeyDown(typing.ev('KeyV', { target: { tagName: 'TEXTAREA' } })); assert.strictEqual(typing.muted(), true, 'V typed in a field does not open the mic');
+  const d = micEnv({ prefs: { mode: 'ptt', pttDelay: 200 }, muted: true });
+  d.api._micOnKeyDown(d.ev('KeyV')); d.api._micOnKeyUp(d.ev('KeyV')); assert.strictEqual(d.muted(), false, 'still open during the release delay');
+  d.api._micOnKeyDown(d.ev('KeyV')); await new Promise(r => setTimeout(r, 260)); assert.strictEqual(d.muted(), false, 'pressing again cancels the pending close');
+  d.api._micOnKeyUp(d.ev('KeyV')); await new Promise(r => setTimeout(r, 260)); assert.strictEqual(d.muted(), true, 'closed after the delay');
+  const off = micEnv({ prefs: { mode: 'toggle' }, muted: true }); off.api._micOnKeyDown(off.ev('KeyV')); assert.strictEqual(off.muted(), true, 'V does nothing in toggle mode');
+});
+test('mic tick: push-to-talk calls start muted (first seconds only); toggle mode is untouched', () => {
+  const p = micEnv({ prefs: { mode: 'ptt' }, muted: false }); p.api._micTick(); assert.strictEqual(p.muted(), true);
+  p.run('isMuted = false'); p.api._micTick(); assert.strictEqual(p.muted(), true, 'still inside the arming window');
+  p.run('_micCallSeenAt = Date.now() - 5000'); p.run('isMuted = false'); p.api._micTick(); assert.strictEqual(p.muted(), false, 'later the user may unmute manually');
+  const t = micEnv({ prefs: { mode: 'toggle' }, muted: false }); t.api._micTick(); assert.strictEqual(t.muted(), false);
+  p.state.active = false; p.api._micTick(); assert.strictEqual(p.run('_micWasActive'), false);
+});

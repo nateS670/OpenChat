@@ -41,7 +41,9 @@ function _showPasteBar(file, forChat){
   rd.readAsDataURL(file);
   const txt = document.createElement('span');
   txt.className = 'reply-txt'; txt.style.flex = '1';
-  txt.textContent = 'Panodaki resim ' + forChat + ' sohbetine gönderilsin mi?'; // textContent: kullanıcı adı güvenli
+  const q = document.createElement('span'); q.textContent = 'Panodaki resim gönderilsin mi?';
+  const who = document.createElement('b'); who.textContent = ' → ' + forChat; // textContent: kullanıcı adı güvenli
+  txt.append(q, who);
   const ok = document.createElement('button');
   ok.type = 'button'; ok.id = 'pasteSendBtn'; ok.textContent = 'Gönder'; ok.style.cssText = 'padding:6px 14px;border:none;border-radius:10px;font-weight:700;cursor:pointer;background:var(--primary);color:#fff';
   ok.addEventListener('click', _sendPastedImage);

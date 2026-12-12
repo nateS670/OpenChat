@@ -177,15 +177,45 @@ async function check(name, fn) {
       const other = document.createElement('input'); document.body.appendChild(other);
       r.otherInputPrevented = fire([png], '', other); r.otherBar = bar(); other.remove();
       r.pngPrevented = fire([png]); r.pngBar = bar();
-      r.label = document.getElementById('pasteBar')?.textContent;
+      r.label = document.getElementById('pasteBar')?.querySelector('b')?.textContent;
       document.getElementById('pasteCancelBtn').click(); r.afterCancel = bar(); r.sentAfterCancel = sent.length;
       fire([png]); document.getElementById('pasteSendBtn').click(); r.sentOk = sent.slice(); r.afterSend = bar();
       fire([png]); chatId = 'cem'; document.getElementById('pasteSendBtn').click(); r.sentAfterSwitch = sent.length;
       chatId = 'bob'; window.sendFile = realSend; return r;
     });
     assert.deepStrictEqual(out, { svgPrevented: false, svgBar: false, textPrevented: false, textBar: false, otherInputPrevented: false, otherBar: false,
-      pngPrevented: true, pngBar: true, label: 'Panodaki resim bob sohbetine gönderilsin mi?Gönder✕', afterCancel: false, sentAfterCancel: 0,
+      pngPrevented: true, pngBar: true, label: ' → bob', afterCancel: false, sentAfterCancel: 0,
       sentOk: [['image/png:7']], afterSend: false, sentAfterSwitch: 1 });
+  });
+
+  await check('mic settings panel: mode, key capture (rejects Ctrl combos), outside click; real keyboard path toggles and push-to-talk', async () => {
+    const out = await en.page.evaluate(async () => {
+      const r = {};
+      const key = (type, code, o = {}) => document.dispatchEvent(new KeyboardEvent(type, { code, bubbles: true, cancelable: true, ...o }));
+      const realBroadcast = window.broadcast; window.broadcast = async () => {};
+      _micSavePrefs({ mode: 'toggle', toggleKey: 'Alt+KeyM', pttKey: 'KeyV', pttDelay: 0, beep: false });
+      const cfg = document.getElementById('micCfgBtn'); r.btnNextToMute = cfg.previousElementSibling.id;
+      cfg.click(); r.open = !!document.getElementById('micPanel');
+      [...document.querySelectorAll('#micPanel button')].find(b => b.dataset.mode === 'ptt').click();
+      r.mode = JSON.parse(localStorage.getItem('oc_mic_prefs_v1')).mode; r.pttRow = !!document.getElementById('micKeyPtt');
+      document.getElementById('micKeyPtt').click(); key('keydown', 'KeyK', { ctrlKey: true });
+      r.afterCtrl = JSON.parse(localStorage.getItem('oc_mic_prefs_v1')).pttKey;
+      key('keydown', 'KeyB'); r.afterB = JSON.parse(localStorage.getItem('oc_mic_prefs_v1')).pttKey; r.label = document.getElementById('micKeyPtt').textContent;
+      document.getElementById('micKeyToggle').click(); key('keydown', 'KeyB'); r.dupe = JSON.parse(localStorage.getItem('oc_mic_prefs_v1')).toggleKey;
+      key('keydown', 'Escape'); r.cancelled = JSON.parse(localStorage.getItem('oc_mic_prefs_v1')).toggleKey;
+      document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); r.closed = !document.getElementById('micPanel');
+      // gerçek klavye yolu (arama aktifmiş gibi)
+      window._callStarting = true; _micSavePrefs({ mode: 'toggle', toggleKey: 'Alt+KeyM', pttKey: 'KeyV', pttDelay: 0, beep: false }); isMuted = false;
+      key('keydown', 'KeyM', { altKey: true }); r.t1 = [isMuted, document.getElementById('muteBtn').textContent];
+      key('keydown', 'KeyM', { altKey: true }); r.t2 = isMuted;
+      _micSavePrefs({ mode: 'ptt', toggleKey: 'Alt+KeyM', pttKey: 'KeyV', pttDelay: 0, beep: false }); isMuted = true;
+      key('keydown', 'KeyV'); r.pttDown = isMuted; key('keyup', 'KeyV'); r.pttUp = isMuted;
+      key('keydown', 'KeyV'); window.dispatchEvent(new Event('blur')); r.pttBlur = isMuted;
+      window._callStarting = false; window.broadcast = realBroadcast; isMuted = false; _micSavePrefs({});
+      return r;
+    });
+    assert.deepStrictEqual(out, { btnNextToMute: 'muteBtn', open: true, mode: 'ptt', pttRow: true, afterCtrl: 'KeyV', afterB: 'KeyB', label: 'B', dupe: 'Alt+KeyM', cancelled: 'Alt+KeyM', closed: true,
+      t1: [true, '🔇'], t2: false, pttDown: false, pttUp: true, pttBlur: true });
   });
 
   await check('renderChat escapes hostile message text, file names (no injected elements or handlers)', async () => {

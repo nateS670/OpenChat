@@ -2,6 +2,11 @@
 
 ## 3.8.2 (beta)
 
+### Added
+- Message formatting: `**bold**`, `*italic*` / `_italic_`, `~~strike~~`, `` `code` ``, ``` ```code blocks``` ``` and `> quotes`. Text is HTML-escaped first, URLs and code are protected from formatting, and only a fixed set of tags can appear (fuzz tested).
+- Paste an image with Ctrl+V: PNG/JPEG/GIF/WebP up to 10MB, shown in a confirm bar (never sent instantly), cancelled if you switch chats; spreadsheet-style text+image pastes stay text.
+- Microphone shortcuts: a small ⚙ button next to the mute button opens settings for a keyboard toggle key (default Alt+M) and push-to-talk (hold a key, release delay, mic closes immediately if the window loses focus). While another window has focus use the browser's call controls (Media Session `togglemicrophone`) or the always-on-top "Mini control" window (Document Picture-in-Picture, where supported). A web page cannot read the keyboard while the browser is not focused.
+
 ### Security
 - Chat messages now carry a second signature, `sig2`, next to the existing `sig`. It covers the file content (SHA-256 of `fileData`), `fileSize`, the `replyTo` quote and uses an unambiguous encoding, closing three gaps of the v1 signature (see `docs/design/message-signature-coverage.md`). `sig` is unchanged, so older clients keep verifying messages and show no false warnings. Coverage is complete only between updated clients.
 - When `sig2` is present only `sig2` is verified; a message whose `sig2` fails is flagged even if `sig` is valid.

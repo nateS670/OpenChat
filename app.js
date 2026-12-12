@@ -221,6 +221,9 @@ const CHANGELOG_HTML = `
 <div style="margin-bottom:18px">
   <div style="font-weight:800;color:var(--primary);font-size:14px;margin-bottom:6px">Sürüm 3.8.2</div>
   <ul style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:5px">
+    <li>✨ Yeni: Mesajlarda biçimlendirme — **kalın**, *eğik*, ~~üstü çizili~~, satır içi kod, kod bloğu ve > alıntı</li>
+    <li>📋 Yeni: Ctrl+V ile panodaki resmi yapıştırıp göndermek (önce önizleme ve onay sorulur)</li>
+    <li>🎤 Yeni: Mute düğmesinin yanındaki ⚙ ile mikrofon kısayolu (varsayılan Alt+M) ve bas-konuş modu; arka planda için tarayıcının arama kontrolleri ve "Mini kontrol" penceresi</li>
     <li>🔒 Güvenlik: Mesaj imzası artık dosya içeriğini, dosya boyutunu ve cevap alıntısını da kapsıyor — yolda değiştirilen bir mesaj doğrulamadan geçmiyor (eski sürümlerle uyumlu)</li>
     <li>ℹ️ Güvenlik: Daha önce tam kapsamlı imza gönderen biri imzasız bir mesaj atarsa mesajın yanında yumuşak bir "Eski imza biçimi" rozeti çıkar</li>
     <li>💬 Düzeltme: Cevap alıntısı artık gönderenin yazdığı metinden değil, cihazındaki asıl mesajdan gösteriliyor; bulunamayan alıntılar soluk ve "doğrulanamadı" notuyla işaretleniyor</li>
@@ -4463,6 +4466,14 @@ window.clearCustomStatus=function(e){
 
 // Bildirim & arama engelleme yardımcısı
 function isSilentMode(){ return myStatus==='busy'||myStatus==='dnd'||myStatus==='away'; }
+
+// ── MİKROFON KISAYOLLARI (mic.js) ────────────────────────────────
+document.addEventListener('keydown', _micOnKeyDown, true);
+document.addEventListener('keyup', _micOnKeyUp, true);
+window.addEventListener('blur', _micOnFocusLost);
+document.addEventListener('visibilitychange', ()=>{ if(document.hidden) _micOnFocusLost(); });
+setInterval(_micTick, 500);
+$('micCfgBtn')?.addEventListener('click', _micToggleMicCfg);
 
 // ── PANODAN RESİM YAPIŞTIRMA (paste.js) ──────────────────────────
 // Yalnızca mesaj kutusunda ya da sayfa gövdesinde; diğer girişlerde (ayarlar, şifre...) dokunma.
