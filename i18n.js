@@ -102,7 +102,7 @@
     "0,5 sn": "0.5 s",
     "1 sn": "1 s",
     "Kısayolda bip sesi": "Beep on shortcut",
-    "Kısayollar sekme açık ve odaktayken çalışır. Başka pencerede iken: Chrome'un arama kontrolleri / kulaklık düğmesi ya da \"Mini kontrol\" kullanılabilir.": "Shortcuts work while this tab is open and focused. In another window you can use Chrome's call controls / headset button or the \"Mini control\".",
+    "Kısayollar sekme açık ve odaktayken çalışır. Oyundayken: OpenChat tarayıcı eklentisi (extension klasörü, genel kısayol), Chrome'un arama kontrolleri ya da \"Mini kontrol\" kullanılabilir.": "Shortcuts work while this tab is open and focused. While gaming: the OpenChat browser extension (extension folder, global shortcut), Chrome's call controls or the \"Mini control\".",
     "🪟 Mini kontrol penceresi": "🪟 Mini control window",
     "Bir tuşa bas… (Esc iptal)": "Press a key… (Esc to cancel)",
     "Atanmamış": "Not set",

@@ -1,0 +1,23 @@
+{
+  "manifest_version": 3,
+  "name": "OpenChat Mikrofon Kısayolu",
+  "version": "1.0.0",
+  "description": "OpenChat aramasında mikrofonu, tarayıcı odakta olmasa bile (oyundayken) genel bir kısayolla aç/kapat.",
+  "minimum_chrome_version": "110",
+  "permissions": [],
+  "host_permissions": ["https://openchatt.vercel.app/*"],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    { "matches": ["https://openchatt.vercel.app/*"], "js": ["content.js"], "run_at": "document_idle" }
+  ],
+  "action": { "default_title": "OpenChat mikrofon kısayolu: chrome://extensions/shortcuts" },
+  "commands": {
+    "toggle-mic": {
+      "suggested_key": { "default": "Ctrl+Shift+9" },
+      "description": "Mikrofonu aç / kapat",
+      "global": true
+    },
+    "mic-on": { "description": "Mikrofonu aç" },
+    "mic-off": { "description": "Mikrofonu kapat" }
+  }
+}

@@ -664,11 +664,11 @@ test('_pickPastedImage: only small raster images, and never when the clipboard a
 });
 
 // ───────── mic.js: shortcuts, push-to-talk ─────────
-const MIC_NAMES = ['_micOnKeyDown', '_micOnKeyUp', '_micOnFocusLost', '_micTick', '_micComboValid', '_micComboLabel', '_micComboMatches', '_micComboFromEvent', '_micParseCombo', '_micLoadPrefs', '_micSavePrefs', '_micPrefs', '_micIgnoreTarget', '_micSetMuted', '_micReleasePtt'];
+const MIC_NAMES = ['_micOnKeyDown', '_micOnKeyUp', '_micOnFocusLost', '_micTick', '_micComboValid', '_micComboLabel', '_micComboMatches', '_micComboFromEvent', '_micParseCombo', '_micLoadPrefs', '_micSavePrefs', '_micPrefs', '_micIgnoreTarget', '_micSetMuted', '_micReleasePtt', '_micOnExtMessage'];
 function micEnv({ prefs, active = true, muted = false } = {}) {
   const store = prefs ? { oc_mic_prefs_v1: JSON.stringify(prefs) } : {};
   const localStorage = { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } };
-  const s = sandbox(MIC_NAMES, { localStorage, isMuted: muted, _isCallActive: () => s.state.active, toggleMute: () => {}, document: { hidden: false }, navigator: {}, window: {}, showToast() {}, setTimeout, clearTimeout });
+  const s = sandbox(MIC_NAMES, { localStorage, isMuted: muted, _isCallActive: () => s.state.active, toggleMute: () => {}, document: { hidden: false }, navigator: {}, window: {}, location: { origin: 'https://openchatt.vercel.app' }, showToast() {}, setTimeout, clearTimeout });
   s.state = { active };
   s.ctx.__tm = () => { s.run('isMuted = !isMuted'); };
   s.run('toggleMute = __tm');
@@ -694,6 +694,23 @@ test('mic prefs: invalid or hostile stored values fall back to safe defaults; du
   const e = micEnv(); e.ctx.localStorage.setItem('oc_mic_prefs_v1', '{bad'); assert.deepStrictEqual(J(e.api._micLoadPrefs()), D);
   assert.deepStrictEqual(J(micEnv({ prefs: { mode: 'ptt', toggleKey: '', pttKey: 'KeyB', pttDelay: 0, beep: false } }).api._micLoadPrefs()), { mode: 'ptt', toggleKey: '', pttKey: 'KeyB', pttDelay: 0, beep: false, micId: '', spkId: '' }, 'valid values and an empty toggle key are kept');
   assert.notStrictEqual(micEnv({ prefs: { toggleKey: 'KeyV', pttKey: 'KeyV' } }).api._micLoadPrefs().toggleKey, 'KeyV', 'same key for both is not allowed');
+});
+test('extension bridge: only same-window, same-origin, whitelisted commands act, and only during a call', () => {
+  const e = micEnv({ muted: false }); const win = e.ctx.window; const O = 'https://openchatt.vercel.app';
+  const msg = (cmd, o = {}) => ({ source: win, origin: O, data: { source: 'openchat-ext', cmd }, ...o });
+  e.api._micOnExtMessage(msg('toggle-mic')); assert.strictEqual(e.muted(), true, 'toggle mutes');
+  e.api._micOnExtMessage(msg('toggle-mic')); assert.strictEqual(e.muted(), false, 'toggle unmutes');
+  e.api._micOnExtMessage(msg('mic-off')); assert.strictEqual(e.muted(), true);
+  e.api._micOnExtMessage(msg('mic-off')); assert.strictEqual(e.muted(), true, 'mic-off is idempotent');
+  e.api._micOnExtMessage(msg('mic-on')); assert.strictEqual(e.muted(), false);
+  // spoofed / malformed messages do nothing
+  e.api._micOnExtMessage(msg('mic-off', { origin: 'https://evil.example' })); assert.strictEqual(e.muted(), false, 'foreign origin');
+  e.api._micOnExtMessage(msg('mic-off', { source: {} })); assert.strictEqual(e.muted(), false, 'foreign window (iframe)');
+  e.api._micOnExtMessage(msg('mic-off', { data: { source: 'other', cmd: 'mic-off' } })); assert.strictEqual(e.muted(), false, 'wrong source tag');
+  e.api._micOnExtMessage(msg('mic-off')); e.api._micOnExtMessage(msg('hangup')); assert.strictEqual(e.muted(), true, 'unknown command does not unmute'); e.api._micOnExtMessage(msg('mic-on'));
+  e.api._micOnExtMessage(msg('__proto__')); e.api._micOnExtMessage({ source: win, origin: O, data: 'mic-off' }); e.api._micOnExtMessage(null); e.api._micOnExtMessage({ source: win, origin: O, data: null });
+  assert.strictEqual(e.muted(), false);
+  e.state.active = false; e.api._micOnExtMessage(msg('mic-off')); assert.strictEqual(e.muted(), false, 'no call => untouched');
 });
 test('mic toggle key: flips the mic only during a call, ignores auto-repeat and plain keys while typing', () => {
   const e = micEnv();

@@ -205,6 +205,22 @@ function _micSyncMediaSession(){
   }catch(e){}
 }
 
+// ── Tarayıcı eklentisi köprüsü (extension/): oyundayken genel kısayol ───────────
+// Eklentinin content script'i aynı sayfaya postMessage gönderir. Yalnızca bu sayfadan (aynı pencere,
+// aynı origin), bilinen bir kaynak etiketiyle ve beyaz listedeki komutlarla kabul edilir; yalnızca
+// arama sürerken mikrofonu aç/kapat yapabilir (başka hiçbir eylem yok).
+const _MIC_EXT_CMDS = new Set(['toggle-mic', 'mic-on', 'mic-off']);
+function _micOnExtMessage(e){
+  try{
+    if(!e || e.source !== window || e.origin !== location.origin) return;
+    const d = e.data;
+    if(!d || typeof d !== 'object' || d.source !== 'openchat-ext' || !_MIC_EXT_CMDS.has(d.cmd)) return;
+    if(!_isCallActive() || typeof isMuted === 'undefined') return;
+    if(d.cmd === 'toggle-mic') _micSetMuted(!isMuted, true);
+    else _micSetMuted(d.cmd === 'mic-off', true);
+  }catch(err){}
+}
+
 // ── Ayar paneli ───────────────────────────────────────────────────────
 function _micClosePanel(){
   _micCapturing = null;
@@ -283,7 +299,7 @@ function _micRenderPanel(){
   beep.addEventListener('change', () => { _micSavePrefs({ ..._micPrefs(), beep: beep.checked }); });
   panel.append(row('Kısayolda bip sesi', beep));
 
-  panel.append(mk('div', 'Kısayollar sekme açık ve odaktayken çalışır. Başka pencerede iken: Chrome\'un arama kontrolleri / kulaklık düğmesi ya da "Mini kontrol" kullanılabilir.', 'font-size:11px;opacity:.7;line-height:1.4'));
+  panel.append(mk('div', 'Kısayollar sekme açık ve odaktayken çalışır. Oyundayken: OpenChat tarayıcı eklentisi (extension klasörü, genel kısayol), Chrome\'un arama kontrolleri ya da "Mini kontrol" kullanılabilir.', 'font-size:11px;opacity:.7;line-height:1.4'));
   const mini = mk('button', '🪟 Mini kontrol penceresi', btnCss); mini.type = 'button'; mini.id = 'micMiniBtn';
   mini.style.display = ('documentPictureInPicture' in window) ? '' : 'none';
   mini.addEventListener('click', () => { _micOpenMini(); _micClosePanel(); });

@@ -4473,6 +4473,7 @@ document.addEventListener('keyup', _micOnKeyUp, true);
 window.addEventListener('blur', _micOnFocusLost);
 document.addEventListener('visibilitychange', ()=>{ if(document.hidden) _micOnFocusLost(); });
 setInterval(_micTick, 500);
+window.addEventListener('message', _micOnExtMessage);
 $('micCfgBtn')?.addEventListener('click', _micToggleMicCfg);
 
 // ── PANODAN RESİM YAPIŞTIRMA (paste.js) ──────────────────────────
