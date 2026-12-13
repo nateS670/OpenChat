@@ -688,11 +688,11 @@ test('mic combos: parse, validate, label and match exactly', () => {
   assert.ok(!api._micComboMatches('Alt+KeyM', ev('KeyM')) && !api._micComboMatches('KeyV', ev('KeyV', { shiftKey: true })) && !api._micComboMatches('KeyV', ev('KeyV', { ctrlKey: true })), 'modifiers must match exactly');
 });
 test('mic prefs: invalid or hostile stored values fall back to safe defaults; duplicate keys are resolved', () => {
-  const D = { mode: 'toggle', toggleKey: 'Alt+KeyM', pttKey: 'KeyV', pttDelay: 200, beep: true };
+  const D = { mode: 'toggle', toggleKey: 'Alt+KeyM', pttKey: 'KeyV', pttDelay: 200, beep: true, micId: '', spkId: '' };
   assert.deepStrictEqual(J(micEnv().api._micLoadPrefs()), D);
   assert.deepStrictEqual(J(micEnv({ prefs: { mode: 'x', toggleKey: 'Ctrl+KeyW', pttKey: '<script>', pttDelay: 99999, beep: 'yes' } }).api._micLoadPrefs()), D);
   const e = micEnv(); e.ctx.localStorage.setItem('oc_mic_prefs_v1', '{bad'); assert.deepStrictEqual(J(e.api._micLoadPrefs()), D);
-  assert.deepStrictEqual(J(micEnv({ prefs: { mode: 'ptt', toggleKey: '', pttKey: 'KeyB', pttDelay: 0, beep: false } }).api._micLoadPrefs()), { mode: 'ptt', toggleKey: '', pttKey: 'KeyB', pttDelay: 0, beep: false }, 'valid values and an empty toggle key are kept');
+  assert.deepStrictEqual(J(micEnv({ prefs: { mode: 'ptt', toggleKey: '', pttKey: 'KeyB', pttDelay: 0, beep: false } }).api._micLoadPrefs()), { mode: 'ptt', toggleKey: '', pttKey: 'KeyB', pttDelay: 0, beep: false, micId: '', spkId: '' }, 'valid values and an empty toggle key are kept');
   assert.notStrictEqual(micEnv({ prefs: { toggleKey: 'KeyV', pttKey: 'KeyV' } }).api._micLoadPrefs().toggleKey, 'KeyV', 'same key for both is not allowed');
 });
 test('mic toggle key: flips the mic only during a call, ignores auto-repeat and plain keys while typing', () => {
@@ -726,4 +726,35 @@ test('mic tick: push-to-talk calls start muted (first seconds only); toggle mode
   p.run('_micCallSeenAt = Date.now() - 5000'); p.run('isMuted = false'); p.api._micTick(); assert.strictEqual(p.muted(), false, 'later the user may unmute manually');
   const t = micEnv({ prefs: { mode: 'toggle' }, muted: false }); t.api._micTick(); assert.strictEqual(t.muted(), false);
   p.state.active = false; p.api._micTick(); assert.strictEqual(p.run('_micWasActive'), false);
+});
+
+// ───────── mic.js: device selection ─────────
+test('mic prefs: device ids are kept only when they look like ids; _micSelectedId reads the saved mic', () => {
+  const good = micEnv({ prefs: { micId: 'a1B2-c3_d4=+/.:', spkId: 'x'.repeat(200) } }).api._micLoadPrefs();
+  assert.strictEqual(good.micId, 'a1B2-c3_d4=+/.:'); assert.strictEqual(good.spkId.length, 200);
+  const bad = micEnv({ prefs: { micId: '<img onerror=1>', spkId: 'x'.repeat(201) } }).api._micLoadPrefs();
+  assert.strictEqual(bad.micId, ''); assert.strictEqual(bad.spkId, '');
+  assert.strictEqual(micEnv({ prefs: { micId: 5, spkId: {} } }).api._micLoadPrefs().micId, '');
+  const s = sandbox(['_micSelectedId', '_micPrefs', '_micLoadPrefs', '_micComboValid', '_micParseCombo'], { localStorage: { getItem: () => JSON.stringify({ micId: 'dev1' }), setItem() {} } });
+  assert.strictEqual(s.api._micSelectedId(), 'dev1');
+});
+test('_micSwitchMic saves the choice and restarts the mic with a forced new device only during a call', async () => {
+  const calls = [];
+  const mk = ls => {
+    const store = {}; const s = sandbox(['_micSwitchMic', '_micSavePrefs', '_micPrefs', '_micLoadPrefs', '_micComboValid', '_micParseCombo'], { localStorage: { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; } }, restartMicWithSettings: async f => { calls.push(f); } });
+    s.ctx.ls = ls; return { ...s, store };
+  };
+  const inCall = mk({}); await inCall.api._micSwitchMic('devX');
+  assert.deepStrictEqual(calls, [true]); assert.strictEqual(JSON.parse(inCall.store.oc_mic_prefs_v1).micId, 'devX');
+  const idle = mk(null); await idle.api._micSwitchMic('devY');
+  assert.deepStrictEqual(calls, [true], 'no restart without a call'); assert.strictEqual(JSON.parse(idle.store.oc_mic_prefs_v1).micId, 'devY');
+});
+test('_micApplySink: sets the chosen speaker on media elements that do not use it yet, tolerates failures', async () => {
+  const els = []; const mkEl = (sinkId, fail) => { const e = { sinkId, calls: [], setSinkId(id) { e.calls.push(id); return fail ? Promise.reject(new Error('x')) : Promise.resolve(); } }; els.push(e); return e; };
+  mkEl(''); mkEl('spk1'); mkEl('', true); els.push({ sinkId: '' }); // last one has no setSinkId (old browser)
+  const s = sandbox(['_micApplySink', '_micPrefs', '_micLoadPrefs', '_micComboValid', '_micParseCombo'], { localStorage: { getItem: () => JSON.stringify({ spkId: 'spk1' }), setItem() {} }, document: { querySelectorAll: () => els } });
+  s.api._micApplySink(); await new Promise(r => setTimeout(r, 20));
+  assert.deepStrictEqual([els[0].calls, els[1].calls, els[2].calls], [['spk1'], [], ['spk1']]);
+  const none = sandbox(['_micApplySink', '_micPrefs', '_micLoadPrefs', '_micComboValid', '_micParseCombo'], { localStorage: { getItem: () => '{}', setItem() {} }, document: { querySelectorAll: () => { throw new Error('must not be touched without a saved speaker'); } } });
+  assert.doesNotThrow(() => none.api._micApplySink());
 });

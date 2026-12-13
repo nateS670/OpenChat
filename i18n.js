@@ -89,6 +89,7 @@
     "ℹ️ Eski imza biçimi": "ℹ️ Old signature format",
     "Bu gönderen daha önce tam kapsamlı (v2) imzayla mesaj göndermişti, bu mesajda yok: dosya ve alıntı içeriği imzayla korunmuyor. Gönderen eski bir cihaz kullanıyor olabilir.": "This sender used the full (v2) signature before but this message has none: file and quote content are not protected by the signature. The sender may be using an older device.",
     // ── mikrofon kısayolları / yapıştırma ──
+    "Varsayılan": "Default",
     "Mikrofon ayarları": "Microphone settings",
     "Mikrofon ayarları (kısayol, bas-konuş)": "Microphone settings (shortcut, push-to-talk)",
     "Aç / kapat": "On / off",

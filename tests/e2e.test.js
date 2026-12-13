@@ -218,6 +218,31 @@ async function check(name, fn) {
       t1: [true, '🔇'], t2: false, pttDown: false, pttUp: true, pttBlur: true });
   });
 
+  await check('mic panel lists devices, saves the choice, and the gear button is hidden on the mobile layout', async () => {
+    const out = await en.page.evaluate(async () => {
+      Object.defineProperty(navigator.mediaDevices, 'enumerateDevices', { configurable: true, value: async () => [
+        { kind: 'audioinput', deviceId: 'default', label: 'Default' }, { kind: 'audioinput', deviceId: 'micA', label: 'USB Mic' }, { kind: 'audioinput', deviceId: 'micB', label: '' },
+        { kind: 'audiooutput', deviceId: 'spkA', label: 'Headset' }] });
+      _micSavePrefs({}); const r = {};
+      document.getElementById('micCfgBtn').click(); await new Promise(x => setTimeout(x, 200));
+      const sel = document.getElementById('micSelect'); r.mics = [...sel.options].map(o => o.textContent);
+      r.hasSpk = !!document.getElementById('spkSelect');
+      sel.value = 'micA'; sel.dispatchEvent(new Event('change')); r.saved = JSON.parse(localStorage.getItem('oc_mic_prefs_v1')).micId;
+      document.getElementById('micCfgBtn').click(); document.getElementById('micCfgBtn').click(); await new Promise(x => setTimeout(x, 200));
+      r.restored = document.getElementById('micSelect').value;
+      document.getElementById('micCfgBtn').click(); delete navigator.mediaDevices.enumerateDevices; _micSavePrefs({});
+      r.desktopVisible = getComputedStyle(document.getElementById('micCfgBtn')).display !== 'none';
+      return r;
+    });
+    assert.strictEqual(out.mics.length, 3, 'default entry is skipped, plus the default choice'); assert.strictEqual(out.mics[1], 'USB Mic'); assert.ok(/ 2$/.test(out.mics[2]), 'unnamed device gets a number: ' + out.mics[2]);
+    assert.strictEqual(out.saved, 'micA'); assert.strictEqual(out.restored, 'micA'); assert.ok(out.hasSpk && out.desktopVisible !== undefined);
+    const mob = await en.ctx.newPage(); await mob.setViewportSize({ width: 390, height: 800 });
+    await mob.goto(en.page.url()); await mob.waitForTimeout(500);
+    const hidden = await mob.evaluate(() => getComputedStyle(document.getElementById('micCfgBtn')).display === 'none');
+    await mob.close();
+    assert.ok(hidden, 'gear button must not show on the mobile layout');
+  });
+
   await check('renderChat escapes hostile message text, file names (no injected elements or handlers)', async () => {
     const out = await en.page.evaluate(async () => {
       const bad = '<img src=x onerror="window.__xss=1"><b id=pwn>x</b>';

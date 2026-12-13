@@ -179,7 +179,7 @@ async function buildAudioChain(rawStream){
 
 // Ham mikrofon stream'i al — native NS açık, re-encoding YOK
 async function getRawMicStream(){
-  const micId = $('micSelect')?.value;
+  const micId = _micSelectedId();
   const audioConstraints = {
     echoCancellation:    true,
     noiseSuppression:    noiseEnabled,
@@ -238,36 +238,18 @@ function prewarmMic(){ /* 🔒 Devre dışı — güvenlik */ }
 
 // ── MİKROFON / CİHAZ YÖNETİMİ ───────────────────────────────────
 async function loadDevices(){
-  try{
-    // Cihaz listesi — sadece enumerate et, stream açma
-    const devices = await navigator.mediaDevices.enumerateDevices();
-    const mics = devices.filter(d=>d.kind==='audioinput');
-    const spks = devices.filter(d=>d.kind==='audiooutput');
-
-    const micSel=$('micSelect');
-    const spkSel=$('spkSelect');
-    if(micSel) micSel.innerHTML=mics.map((d,i)=>`<option value="${d.deviceId}">🎤 ${d.label||'Mikrofon '+(i+1)}</option>`).join('');
-    if(spkSel) spkSel.innerHTML=spks.length
-      ? spks.map((d,i)=>`<option value="${d.deviceId}">🔊 ${d.label||'Hoparlör '+(i+1)}</option>`).join('')
-      : '<option value="">🔊 Varsayılan Hoparlör</option>';
-
-    if(micSel) micSel.onchange=()=>{ if(ls) restartMicWithSettings(); };
-    if(spkSel) spkSel.onchange=()=>{
-      document.querySelectorAll('audio').forEach(a=>{ if(a.setSinkId) a.setSinkId(spkSel.value).catch(()=>{}); });
-      const vid=$('remoteVideo');
-      if(vid&&vid.setSinkId) vid.setSinkId(spkSel.value).catch(()=>{});
-    };
-    // ProNoise her zaman aktif — toggle yok
-  }catch(e){ console.warn('Cihaz listesi alınamadı:',e); }
+  // Cihaz listesi artık mikrofon ayar panelinde (mic.js): panel açıksa seçicileri doldur
+  try{ await _micFillDevices(); }catch(e){ console.warn('Cihaz listesi alınamadı:',e); }
 }
 
 // Mikrofon restart — cihaz veya NS ayarı değişince
-async function restartMicWithSettings(){
+async function restartMicWithSettings(forceNewDevice){
   if(!ls||!_persistentRawStream) return;
   try{
-    // Önce applyConstraints ile mevcut track'i güncellemeyi dene (kesintisiz)
+    // Önce applyConstraints ile mevcut track'i güncellemeyi dene (kesintisiz).
+    // Cihaz değiştiyse (forceNewDevice) bu yol işe yaramaz: aynı cihazın kısıtlarını günceller.
     const track=_persistentRawStream?.getAudioTracks()[0];
-    if(track&&track.readyState==='live'){
+    if(!forceNewDevice&&track&&track.readyState==='live'){
       try{
         await track.applyConstraints({
           noiseSuppression:    noiseEnabled,
@@ -290,6 +272,7 @@ async function restartMicWithSettings(){
       }catch(e){ /* applyConstraints başarısız — yeni stream al */ }
     }
     // Fallback: yeni stream
+    const oldStream=_persistentRawStream;
     const rawStream=await getRawMicStream();
     _persistentRawStream=rawStream;
     const newTrack=rawStream.getAudioTracks()[0];
@@ -302,6 +285,8 @@ async function restartMicWithSettings(){
     }
     ls=rawStream;
     processedStream=rawStream;
+    // Cihaz değişince eski cihaz açık kalmasın (mikrofon göstergesi/çift kullanım)
+    if(forceNewDevice&&oldStream&&oldStream!==rawStream) oldStream.getTracks().forEach(t=>{ try{t.stop();}catch(e){} });
   }catch(e){ console.warn('restartMicWithSettings:', e); }
 }
 
@@ -313,7 +298,7 @@ async function getRawMicStream(){
   if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
     throw new Error('Bu tarayıcı/bağlantı mikrofonu desteklemiyor (HTTPS gerekli olabilir).');
   }
-  const micId = $('micSelect')?.value;
+  const micId = _micSelectedId();
 
   // 1. Deneme: tam kısıtlar
   try{
@@ -327,7 +312,13 @@ async function getRawMicStream(){
       },
       video: false
     };
-    if(micId && micId !== '') constraints.audio.deviceId = {ideal: micId};
+    // Chrome'da deviceId 'ideal' cihazı SEÇMEZ (hep varsayılanı verir): önce 'exact' dene;
+    // seçili cihaz takılı değilse (OverconstrainedError) varsayılan cihaza düş.
+    if(micId && micId !== ''){
+      try{
+        return await navigator.mediaDevices.getUserMedia({ audio: { ...constraints.audio, deviceId: {exact: micId} }, video: false });
+      }catch(eExact){ console.warn('Seçili mikrofon açılamadı, varsayılan kullanılıyor:', eExact && eExact.name); }
+    }
     return await navigator.mediaDevices.getUserMedia(constraints);
   }catch(e1){
     // 2. Deneme: sadece temel kısıtlar

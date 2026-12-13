@@ -62,6 +62,40 @@ async function until(page, fn, arg, timeout = 15000) { await page.waitForFunctio
     assert.ok((await media(A.page, 'audio')).bytes > 1000, 'A received no audio');
     assert.ok((await media(B.page, 'audio')).bytes > 1000, 'B received no audio');
   });
+  await check('switching the microphone mid-call: new device is used, old one is released, mute state and audio flow survive', async () => {
+    const before = (await media(B.page, 'audio')).bytes;
+    const r = await A.page.evaluate(async () => {
+      const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput' && d.deviceId !== 'default' && d.deviceId !== 'communications');
+      const snd = () => pc.getSenders().find(x => x.track && x.track.kind === 'audio');
+      const oldTrack = snd().track, oldDev = oldTrack.getSettings().deviceId;
+      const target = devs.find(d => d.deviceId !== oldDev);
+      if (!target) return { skip: true, n: devs.length };
+      toggleMute(); // muted before the switch
+      await _micSwitchMic(target.deviceId);
+      const nt = snd().track;
+      const out = { changed: nt !== oldTrack, onTarget: nt.getSettings().deviceId === target.deviceId, oldState: oldTrack.readyState, newEnabled: nt.enabled, muted: isMuted, saved: JSON.parse(localStorage.getItem('oc_mic_prefs_v1')).micId === target.deviceId };
+      toggleMute(); // unmute again
+      out.enabledAfterUnmute = snd().track.enabled;
+      return out;
+    });
+    if (r.skip) { console.log('    (only ' + r.n + ' audio input in this browser: switch not exercised)'); return; }
+    assert.deepStrictEqual(r, { changed: true, onTarget: true, oldState: 'ended', newEnabled: false, muted: true, saved: true, enabledAfterUnmute: true });
+    await sleep(2000);
+    assert.ok((await media(B.page, 'audio')).bytes > before + 500, 'audio stopped flowing after the switch');
+  });
+  await check('a saved microphone that is no longer plugged in falls back to the default device instead of killing the call', async () => {
+    const before = (await media(B.page, 'audio')).bytes;
+    const r = await A.page.evaluate(async () => {
+      await _micSwitchMic('0000000000000000000000000000000000000000000000000000000000000000');
+      const t = pc.getSenders().find(x => x.track && x.track.kind === 'audio').track;
+      const out = { live: t.readyState, dev: t.getSettings().deviceId === 'default' };
+      await _micSwitchMic(''); // back to default selection
+      return out;
+    });
+    assert.deepStrictEqual(r, { live: 'live', dev: true });
+    await sleep(1500);
+    assert.ok((await media(B.page, 'audio')).bytes > before + 300, 'audio stopped after falling back');
+  });
   await check('B turns the camera on: A decodes B video and shows a 2 tile video grid', async () => {
     await B.page.evaluate(() => toggleVideo());
     await A.page.waitForFunction(async () => { let f = 0; (await pc.getStats()).forEach(r => { if (r.type === 'inbound-rtp' && r.kind === 'video') f = r.framesDecoded || 0; }); return f > 5; }, null, { timeout: 15000 });

@@ -1164,6 +1164,7 @@ html.dark .tslider{background:#475569}
 }
 .call-ctrl button:hover{background:rgba(255,255,255,.2)!important;transform:scale(1.08)!important}
 .call-ctrl button.active-mute{background:#ef4444!important}
+@media(max-width:768px){.call-ctrl button#micCfgBtn{display:none!important}}  /* mobil arayüzde mikrofon kısayol/ayar düğmesi yok */
 .call-ctrl button#micCfgBtn{min-width:30px!important;width:30px!important;height:30px!important;font-size:15px!important;margin-left:-6px!important;opacity:.85;box-shadow:none!important}
 .call-ctrl button.active-deafen{background:#7c3aed!important}
 .call-ctrl button.active-video{background:#22c55e!important}
@@ -2922,7 +2923,7 @@ html.dark .af-lang-b[aria-pressed="true"]{color:#1A0505!important}
   </div>
 </div>
 
-<script src="i18n.js" integrity="sha384-Kk+jeUAJgfPthQApx3Dp6mSkc342HFFq26bcpwN4UuU44tJFWqRBLtCB4S9v/fXA" crossorigin="anonymous"></script>
+<script src="i18n.js" integrity="sha384-l/qLjuTEl0fnKQVBIkVIlcIZs0/eGM8EWu/+Y/IBRYa1aihuE/IB6zssmBsahSjN" crossorigin="anonymous"></script>
 <script src="utils.js"></script>
 <script src="crypto.js"></script>
 <script src="sounds.js"></script>

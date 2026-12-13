@@ -9,7 +9,7 @@
 // Güvenlik: bas-konuşta tuş basılıyken pencere odağı/sekme kaybolursa keyup gelmez ve mikrofon açık
 // kalırdı; bu yüzden blur/gizlenme anında mikrofon HEMEN kapatılır.
 const MIC_PREFS_KEY = 'oc_mic_prefs_v1';
-const MIC_DEFAULTS = { mode: 'toggle', toggleKey: 'Alt+KeyM', pttKey: 'KeyV', pttDelay: 200, beep: true };
+const MIC_DEFAULTS = { mode: 'toggle', toggleKey: 'Alt+KeyM', pttKey: 'KeyV', pttDelay: 200, beep: true, micId: '', spkId: '' };
 const _MIC_MOD_CODES = new Set(['ShiftLeft','ShiftRight','ControlLeft','ControlRight','AltLeft','AltRight','MetaLeft','MetaRight','CapsLock','OS','ContextMenu']);
 const _MIC_BAD_CODES = new Set(['Tab','Enter','NumpadEnter','Escape','Backspace','Delete','Unidentified','']);
 // Yalnızca bilinen KeyboardEvent.code biçimleri kabul edilir (rastgele metin saklanmaz)
@@ -68,6 +68,9 @@ function _micLoadPrefs(){
   if(_micComboValid(raw.pttKey)) p.pttKey = raw.pttKey;
   if([0, 200, 500, 1000].includes(raw.pttDelay)) p.pttDelay = raw.pttDelay;
   if(typeof raw.beep === 'boolean') p.beep = raw.beep;
+  // Cihaz kimlikleri: yalnızca makul bir dize (ideal olarak kullanılır; yoksa varsayılana düşer)
+  if(typeof raw.micId === 'string' && /^[\w\-+/=.:]{0,200}$/.test(raw.micId)) p.micId = raw.micId;
+  if(typeof raw.spkId === 'string' && /^[\w\-+/=.:]{0,200}$/.test(raw.spkId)) p.spkId = raw.spkId;
   if(p.toggleKey && p.toggleKey === p.pttKey) p.toggleKey = MIC_DEFAULTS.toggleKey === p.pttKey ? '' : MIC_DEFAULTS.toggleKey;
   return p;
 }
@@ -138,6 +141,52 @@ function _micTick(){
   // arama kurulurken kod isMuted'ı sıfırlayabilir: ilk 4 sn bas-konuşta kapalı tut
   if(p.mode === 'ptt' && !_pttHeld && Date.now() - _micCallSeenAt < 4000) _micSetMuted(true, false);
   _micSyncMediaSession();
+  _micApplySink();
+}
+
+// ── Mikrofon / hoparlör seçimi ───────────────────────────────────────
+// Seçim kalıcıdır (panel kapanınca da geçerli); getRawMicStream bunu _micSelectedId() ile okur.
+function _micSelectedId(){
+  try{ return _micPrefs().micId || ''; }catch(e){ return ''; }
+}
+async function _micSwitchMic(id){
+  _micSavePrefs({ ..._micPrefs(), micId: id || '' });
+  if(typeof ls !== 'undefined' && ls) await restartMicWithSettings(true); // arama sürüyorsa yeni cihaza geç
+}
+// Seçili hoparlörü (setSinkId) tüm ses/video öğelerine uygula; yeni eklenenler için her turda kontrol edilir
+function _micApplySink(){
+  try{
+    const id = _micPrefs().spkId; if(!id) return;
+    document.querySelectorAll('audio,video').forEach(el => {
+      if(el.setSinkId && el.sinkId !== id && !el._ocSinkBusy){
+        el._ocSinkBusy = true;
+        el.setSinkId(id).catch(() => {}).finally(() => { el._ocSinkBusy = false; });
+      }
+    });
+  }catch(e){}
+}
+let _micFillSeq = 0;
+async function _micFillDevices(){
+  try{
+    if(!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+    const seq = ++_micFillSeq; // yavaş eski tarama, yenisinin sonucunu ezmesin
+    const devs = await navigator.mediaDevices.enumerateDevices();
+    if(seq !== _micFillSeq) return;
+    const fill = (id, kind, saved, fallbackName) => {
+      const sel = document.getElementById(id); if(!sel) return;
+      sel.textContent = '';
+      const def = document.createElement('option'); def.value = ''; def.textContent = 'Varsayılan'; sel.append(def);
+      let n = 0;
+      devs.filter(d => d.kind === kind && d.deviceId && d.deviceId !== 'default' && d.deviceId !== 'communications').forEach(d => {
+        n++; const o = document.createElement('option'); o.value = d.deviceId; o.textContent = d.label || (fallbackName + ' ' + n);
+        sel.append(o);
+      });
+      sel.value = [...sel.options].some(o => o.value === saved) ? saved : '';
+    };
+    const p = _micPrefs();
+    fill('micSelect', 'audioinput', p.micId, 'Mikrofon');
+    fill('spkSelect', 'audiooutput', p.spkId, 'Hoparlör');
+  }catch(e){}
 }
 
 // ── Media Session (tarayıcının arama kontrolleri / kulaklık) ──────────────
@@ -191,6 +240,15 @@ function _micRenderPanel(){
   const row = (label, ctrl) => { const d = mk('div', null, 'display:flex;align-items:center;justify-content:space-between;gap:8px'); d.append(mk('span', label), ctrl); return d; };
   const btnCss = 'padding:5px 10px;border-radius:8px;border:1px solid var(--border,rgba(255,255,255,.2));background:var(--input-bg,rgba(255,255,255,.08));color:inherit;cursor:pointer;font-weight:700;font-size:12px';
   panel.append(mk('div', 'Mikrofon ayarları', 'font-weight:800;font-size:14px'));
+  const selCss = btnCss + ';max-width:150px;text-overflow:ellipsis';
+  const micSel = mk('select', null, selCss); micSel.id = 'micSelect';
+  micSel.addEventListener('change', () => { _micSwitchMic(micSel.value); });
+  panel.append(row('Mikrofon', micSel));
+  if(typeof HTMLMediaElement !== 'undefined' && HTMLMediaElement.prototype.setSinkId){
+    const spkSel = mk('select', null, selCss); spkSel.id = 'spkSelect';
+    spkSel.addEventListener('change', () => { _micSavePrefs({ ..._micPrefs(), spkId: spkSel.value }); _micApplySink(); });
+    panel.append(row('Hoparlör', spkSel));
+  }
 
   const modes = mk('div', null, 'display:flex;gap:6px');
   [['toggle', 'Aç / kapat'], ['ptt', 'Bas-konuş']].forEach(([val, lab]) => {
@@ -230,6 +288,7 @@ function _micRenderPanel(){
   mini.style.display = ('documentPictureInPicture' in window) ? '' : 'none';
   mini.addEventListener('click', () => { _micOpenMini(); _micClosePanel(); });
   panel.append(mini);
+  _micFillDevices();
 }
 function _micCaptureKey(e){
   if(!_micCapturing) { document.removeEventListener('keydown', _micCaptureKey, true); return; }

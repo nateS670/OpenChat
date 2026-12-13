@@ -6,6 +6,7 @@
 - Message formatting: `**bold**`, `*italic*` / `_italic_`, `~~strike~~`, `` `code` ``, ``` ```code blocks``` ``` and `> quotes`. Text is HTML-escaped first, URLs and code are protected from formatting, and only a fixed set of tags can appear (fuzz tested).
 - Paste an image with Ctrl+V: PNG/JPEG/GIF/WebP up to 10MB, shown in a confirm bar (never sent instantly), cancelled if you switch chats; spreadsheet-style text+image pastes stay text.
 - Microphone shortcuts: a small ⚙ button next to the mute button opens settings for a keyboard toggle key (default Alt+M) and push-to-talk (hold a key, release delay, mic closes immediately if the window loses focus). While another window has focus use the browser's call controls (Media Session `togglemicrophone`) or the always-on-top "Mini control" window (Document Picture-in-Picture, where supported). A web page cannot read the keyboard while the browser is not focused.
+- Microphone and speaker selection in the ⚙ panel (saved; switching mid-call moves the call to the new device and releases the old one). The gear button is hidden on the mobile layout.
 
 ### Security
 - Chat messages now carry a second signature, `sig2`, next to the existing `sig`. It covers the file content (SHA-256 of `fileData`), `fileSize`, the `replyTo` quote and uses an unambiguous encoding, closing three gaps of the v1 signature (see `docs/design/message-signature-coverage.md`). `sig` is unchanged, so older clients keep verifying messages and show no false warnings. Coverage is complete only between updated clients.
@@ -14,6 +15,7 @@
 - A sender who has already sent you a valid `sig2` signature is remembered on this device. If a later message from that sender has no `sig2`, it gets a soft "Old signature format" badge (not the red warning), because file and quote content are no longer covered by the signature; this can also happen when the sender writes from an older device.
 
 ### Fixed
+- Selecting a microphone never worked in Chrome because the code asked for the device as `ideal`, which Chrome ignores; it now asks for `exact` and falls back to the default device if the saved one is unplugged.
 - Polls no longer shrink after you vote: the bubble keeps a fixed minimum width (the option labels are absolutely positioned, so the bubble used to be sized by the "tap to vote" line, which disappears after voting).
 - The wake lock `visibilitychange` listener was added again for every call and piled up; it is now registered once.
 - Link previews: the requests to `api.allorigins.win` and YouTube oEmbed were always blocked by the CSP (`connect-src`), so ordinary pages never got a preview. They are removed instead of widening the CSP, which also avoids sending links and IP addresses to a third party. YouTube links keep their thumbnail with a generic title; previews received from older versions are still shown. A static test now fails if a script fetches a host that `connect-src` does not allow.
