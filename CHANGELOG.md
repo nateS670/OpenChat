@@ -7,6 +7,7 @@
 - Paste an image with Ctrl+V: PNG/JPEG/GIF/WebP up to 10MB, shown in a confirm bar (never sent instantly), cancelled if you switch chats; spreadsheet-style text+image pastes stay text.
 - Microphone shortcuts: a small ⚙ button next to the mute button opens settings for a keyboard toggle key (default Alt+M) and push-to-talk (hold a key, release delay, mic closes immediately if the window loses focus). While another window has focus use the browser's call controls (Media Session `togglemicrophone`) or the always-on-top "Mini control" window (Document Picture-in-Picture, where supported). A web page cannot read the keyboard while the browser is not focused.
 - Microphone and speaker selection in the ⚙ panel (saved; switching mid-call moves the call to the new device and releases the old one). The gear button is hidden on the mobile layout.
+- Noise suppression switch in the microphone panel (on by default, saved; changing it during a call re-opens the microphone with the new setting).
 - Browser extension (`extension/`, Chrome/Edge) so the mic can be toggled with a global shortcut while a game has focus. It only runs on the OpenChat site, asks for no other permission, and the page accepts only same-origin, whitelisted `toggle-mic` / `mic-on` / `mic-off` commands during a call. Chrome global shortcuts have no key-release event, so push-to-talk is not possible this way.
 
 ### Security
@@ -16,6 +17,8 @@
 - A sender who has already sent you a valid `sig2` signature is remembered on this device. If a later message from that sender has no `sig2`, it gets a soft "Old signature format" badge (not the red warning), because file and quote content are no longer covered by the signature; this can also happen when the sender writes from an older device.
 
 ### Fixed
+- Link previews no longer load any remote image: the YouTube thumbnail/icon and the images of previews received from peers are gone (a peer could make your browser fetch an arbitrary address and learn your IP). Previews show text and a local placeholder.
+- Switching microphone or noise setting in a call now stops the old per-peer audio copies too (the old device stayed open in group calls).
 - Selecting a microphone never worked in Chrome because the code asked for the device as `ideal`, which Chrome ignores; it now asks for `exact` and falls back to the default device if the saved one is unplugged.
 - Polls no longer shrink after you vote: the bubble keeps a fixed minimum width (the option labels are absolutely positioned, so the bubble used to be sized by the "tap to vote" line, which disappears after voting).
 - The wake lock `visibilitychange` listener was added again for every call and piled up; it is now registered once.

@@ -5571,9 +5571,6 @@ handleSig=async(d)=>{
         title:  typeof raw.title==='string' ? raw.title.slice(0,120) : '',
         desc:   typeof raw.desc==='string'  ? raw.desc.slice(0,200)  : '',
         domain: typeof raw.domain==='string'? raw.domain.slice(0,80) : '',
-        image:  typeof raw.image==='string' ? raw.image.slice(0,500): null,
-        favicon:typeof raw.favicon==='string'? raw.favicon.slice(0,500): null,
-        thumb:  typeof raw.thumb==='string' ? raw.thumb.slice(0,500) : undefined,
         ytId:   typeof raw.ytId==='string'  ? raw.ytId.slice(0,32)  : undefined,
         author: typeof raw.author==='string'? raw.author.slice(0,80): undefined,
       };
@@ -6535,10 +6532,6 @@ window._haptic = function(ms){
     const mode = t.getAttribute('data-onerror');
     if(mode === 'hide'){
       t.style.display='none';
-    } else if(mode === 'ytfallback'){
-      const ytId = t.getAttribute('data-ytid');
-      if(ytId) t.src=`https://img.youtube.com/vi/${ytId}/mqdefault.jpg`;
-      else t.style.display='none';
     }
   }, true); // capture=true: error olayı bubble etmez
 

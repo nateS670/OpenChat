@@ -182,13 +182,13 @@ async function getRawMicStream(){
   const micId = _micSelectedId();
   const audioConstraints = {
     echoCancellation:    true,
-    noiseSuppression:    noiseEnabled,
+    noiseSuppression:    _micNoise(),
     autoGainControl:     true,
     sampleRate:          {ideal: 48000},
     channelCount:        1,
-    googNoiseSuppression:  noiseEnabled,
-    googNoiseSuppression2: noiseEnabled,
-    googHighpassFilter:    noiseEnabled,
+    googNoiseSuppression:  _micNoise(),
+    googNoiseSuppression2: _micNoise(),
+    googHighpassFilter:    _micNoise(),
     googEchoCancellation:  true,
     googAutoGainControl:   true,
     googAutoGainControl2:  false,
@@ -242,8 +242,25 @@ async function loadDevices(){
   try{ await _micFillDevices(); }catch(e){ console.warn('Cihaz listesi alınamadı:',e); }
 }
 
+// Grup aramasında her eşe kaynağın bir kopyası (clone) gider. Değiştirirken ESKİ kopyayı da durdur;
+// aksi halde eski cihaz/ayar açık kalır (mikrofon göstergesi, çift kullanım, eski işleme ayarı).
+async function _replaceSenderClone(sender, srcTrack){
+  await sender.replaceTrack(srcTrack.clone());
+}
+// Değiştirmeden önce tüm giden ses parçalarını topla; sonra yeni kaynak dışındakileri durdur
+// (aynı gönderici hem pc hem grup döngüsünde değiştirilebilir, bu yüzden toplu yapılır).
+function _outgoingAudioTracks(){
+  const out=[];
+  try{ if(pc) pc.getSenders().forEach(s=>{ if(s.track?.kind==='audio') out.push(s.track); }); }catch(e){}
+  try{ for(const {pc:g} of Object.values(groupCallPeers)) g.getSenders().forEach(s=>{ if(s.track?.kind==='audio') out.push(s.track); }); }catch(e){}
+  return out;
+}
+function _stopStaleTracks(stale, keep){
+  for(const t of stale){ if(t && t!==keep){ try{ t.stop(); }catch(e){} } }
+}
+
 // Mikrofon restart — cihaz veya NS ayarı değişince
-async function restartMicWithSettings(forceNewDevice){
+async function restartMicWithSettings(forceNewDevice, releaseFirst){
   if(!ls||!_persistentRawStream) return;
   try{
     // Önce applyConstraints ile mevcut track'i güncellemeyi dene (kesintisiz).
@@ -251,13 +268,14 @@ async function restartMicWithSettings(forceNewDevice){
     const track=_persistentRawStream?.getAudioTracks()[0];
     if(!forceNewDevice&&track&&track.readyState==='live'){
       try{
+        const stale=_outgoingAudioTracks();
         await track.applyConstraints({
-          noiseSuppression:    noiseEnabled,
+          noiseSuppression:    _micNoise(),
           echoCancellation:    true,
           autoGainControl:     true,
-          googNoiseSuppression:  noiseEnabled,
-          googNoiseSuppression2: noiseEnabled,
-          googHighpassFilter:    noiseEnabled,
+          googNoiseSuppression:  _micNoise(),
+          googNoiseSuppression2: _micNoise(),
+          googHighpassFilter:    _micNoise(),
           googEchoCancellation:  true,
           googAutoGainControl:   true,
         });
@@ -265,14 +283,19 @@ async function restartMicWithSettings(forceNewDevice){
         if(pc){ const s=pc.getSenders().find(s=>s.track?.kind==='audio'); if(s) await s.replaceTrack(track); }
         for(const {pc:gpc} of Object.values(groupCallPeers)){
           const s=gpc.getSenders().find(s=>s.track?.kind==='audio');
-          if(s) await s.replaceTrack(track.clone());
+          if(s) await _replaceSenderClone(s, track);
         }
         track.enabled=!isMuted;
+        _stopStaleTracks(stale, track);
         return;
       }catch(e){ /* applyConstraints başarısız — yeni stream al */ }
     }
     // Fallback: yeni stream
     const oldStream=_persistentRawStream;
+    const stale=_outgoingAudioTracks();
+    // releaseFirst: Chrome, aynı cihazın açık bir kaydı varken yeni kayıtta işleme ayarlarını (gürültü
+    // engelleme) eskisininkiyle paylaşır; bu yüzden eskisi önce bırakılır (kısa bir boşluk olur).
+    if(releaseFirst&&oldStream) oldStream.getTracks().forEach(t=>{ try{t.stop();}catch(e){} });
     const rawStream=await getRawMicStream();
     _persistentRawStream=rawStream;
     const newTrack=rawStream.getAudioTracks()[0];
@@ -281,17 +304,18 @@ async function restartMicWithSettings(forceNewDevice){
     if(pc){ const s=pc.getSenders().find(s=>s.track?.kind==='audio'); if(s) await s.replaceTrack(newTrack); }
     for(const {pc:gpc} of Object.values(groupCallPeers)){
       const s=gpc.getSenders().find(s=>s.track?.kind==='audio');
-      if(s) await s.replaceTrack(newTrack.clone());
+      if(s) await _replaceSenderClone(s, newTrack);
     }
     ls=rawStream;
     processedStream=rawStream;
+    _stopStaleTracks(stale, newTrack);
     // Cihaz değişince eski cihaz açık kalmasın (mikrofon göstergesi/çift kullanım)
     if(forceNewDevice&&oldStream&&oldStream!==rawStream) oldStream.getTracks().forEach(t=>{ try{t.stop();}catch(e){} });
   }catch(e){ console.warn('restartMicWithSettings:', e); }
 }
 
-// ProNoise [Beta] — her zaman aktif, toggle kaldırıldı
-const noiseEnabled = true;
+// Gürültü engelleme: mikrofon ayar panelindeki tercih (varsayılan açık; mic.js)
+function _micNoise(){ try{ return _micPrefs().noise !== false; }catch(e){ return true; } }
 
 // Ham mikrofon stream'i al — kademeli fallback zinciri
 async function getRawMicStream(){
@@ -305,7 +329,7 @@ async function getRawMicStream(){
     const constraints = {
       audio: {
         echoCancellation:   true,
-        noiseSuppression:   noiseEnabled,
+        noiseSuppression:   _micNoise(),
         autoGainControl:    true,
         sampleRate:         {ideal: 48000},
         channelCount:       1,
@@ -323,7 +347,7 @@ async function getRawMicStream(){
   }catch(e1){
     // 2. Deneme: sadece temel kısıtlar
     try{
-      return await navigator.mediaDevices.getUserMedia({ audio: {echoCancellation:true, noiseSuppression:true, autoGainControl:true}, video: false });
+      return await navigator.mediaDevices.getUserMedia({ audio: {echoCancellation:true, noiseSuppression:_micNoise(), autoGainControl:true}, video: false });
     }catch(e2){
       // 3. Deneme: kısıtsız — sadece izin iste
       return await navigator.mediaDevices.getUserMedia({ audio: true, video: false });

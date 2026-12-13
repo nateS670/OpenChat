@@ -83,6 +83,22 @@ async function until(page, fn, arg, timeout = 15000) { await page.waitForFunctio
     await sleep(2000);
     assert.ok((await media(B.page, 'audio')).bytes > before + 500, 'audio stopped flowing after the switch');
   });
+  await check('noise suppression toggle: saved, and the live microphone track is re-acquired asking for it on/off', async () => {
+    // Chromium's fake device is shared by both test pages, so getSettings() would reflect the other page's
+    // capture; the constraints the track was opened with show what the app asked for.
+    const r = await A.page.evaluate(async () => {
+      const trk = () => pc.getSenders().find(x => x.track && x.track.kind === 'audio').track;
+      const out = { start: trk().getConstraints().noiseSuppression };
+      const old = trk();
+      _micSavePrefs({ ..._micPrefs(), noise: false }); await restartMicWithSettings(true, true);
+      out.off = trk().getConstraints().noiseSuppression; out.replaced = trk() !== old; out.oldEnded = old.readyState; out.live = trk().readyState;
+      out.stored = JSON.parse(localStorage.getItem('oc_mic_prefs_v1')).noise;
+      _micSavePrefs({ ..._micPrefs(), noise: true }); await restartMicWithSettings(true, true);
+      out.on = trk().getConstraints().noiseSuppression;
+      return out;
+    });
+    assert.deepStrictEqual(r, { start: true, off: false, replaced: true, oldEnded: 'ended', live: 'live', stored: false, on: true });
+  });
   await check('a saved microphone that is no longer plugged in falls back to the default device instead of killing the call', async () => {
     const before = (await media(B.page, 'audio')).bytes;
     const r = await A.page.evaluate(async () => {

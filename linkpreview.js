@@ -18,7 +18,7 @@ async function fetchLinkPreview(url){
   let lp = null;
 
   // ── YouTube: başlık için ağ isteği YOK — CSP (connect-src) üçüncü taraf isteklerine izin vermez ──
-  // Küçük resim <img> ile yüklenir (img-src https: izinli); başlık genel bir metindir.
+  // Üçüncü taraftan küçük resim YÜKLENMEZ (izleyicinin IP'sini Google'a sızdırırdı); yerel yer tutucu çizilir.
   const ytId = extractYoutubeId(url);
   if(ytId){
     lp = {
@@ -27,9 +27,7 @@ async function fetchLinkPreview(url){
       ytId,
       title:   'YouTube Video',
       author:  '',
-      thumb:   `https://img.youtube.com/vi/${ytId}/hqdefault.jpg`,
       domain:  'youtube.com',
-      favicon: 'https://www.youtube.com/favicon.ico',
     };
     _lpCache[url] = lp;
     return lp;

@@ -163,15 +163,13 @@ function renderChat(){
         // 🛡️ [YENİ-H3] sanitizeLinkUrl: sadece http/https geçer
         const safeUrl = sanitizeLinkUrl(lp.url||'');
         if(safeUrl && (lp.type === 'youtube' || lp.ytId)){
-          const thumb = escHtml(lp.thumb || `https://img.youtube.com/vi/${escHtml(lp.ytId||'')}/hqdefault.jpg`);
           contentHTML += `<div class="link-preview yt" data-lp-url="${safeUrl}">
             <div class="link-preview-yt-wrap">
-              <img class="link-preview-thumb" src="${thumb}" alt="${escHtml(lp.title||'')}" loading="lazy" data-onerror="ytfallback" data-ytid="${escHtml(lp.ytId||'')}">
+              <div class="link-preview-thumb link-preview-yt-ph"></div>
               <div class="link-preview-yt-play"><div class="link-preview-yt-play-btn"></div></div>
             </div>
             <div class="link-preview-body">
               <div class="link-preview-domain">
-                <img class="link-preview-favicon" src="https://www.youtube.com/favicon.ico" data-onerror="hide">
                 YouTube${lp.author?` · ${escHtml(lp.author)}`:''}
               </div>
               <div class="link-preview-title">${escHtml(lp.title||'YouTube Video')}</div>
@@ -181,13 +179,11 @@ function renderChat(){
           // 🛡️ [FIX-3] escHtml() sadece HTML-escape yapar, URL şeması filtrelemez.
           // javascript:/vbscript:/data:text gibi tehlikeli şemaları da reddetmek için
           // sanitizeAvatarUrl (yalnızca https:// ve data:image/ kabul eder) kullanılır.
-          const safeImg = sanitizeAvatarUrl(lp.image);
-          const safeFavicon = sanitizeAvatarUrl(lp.favicon);
+          // 🛡️ Uzak görsel/favicon YÜKLENMEZ: eşten gelen bir önizleme, bu istemciye rastgele bir adres
+          // getirtip IP adresini sızdırabilirdi. Yalnızca metin gösterilir.
           contentHTML += `<div class="link-preview" data-lp-url="${safeUrl}">
-            ${safeImg?`<img class="link-preview-thumb" src="${escHtml(safeImg)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-onerror="hide">`:''}
             <div class="link-preview-body">
               <div class="link-preview-domain">
-                ${safeFavicon?`<img class="link-preview-favicon" src="${escHtml(safeFavicon)}" referrerpolicy="no-referrer" data-onerror="hide">`:''}
                 ${escHtml(lp.domain||'')}
               </div>
               <div class="link-preview-title">${escHtml(lp.title)}</div>

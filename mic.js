@@ -9,7 +9,7 @@
 // Güvenlik: bas-konuşta tuş basılıyken pencere odağı/sekme kaybolursa keyup gelmez ve mikrofon açık
 // kalırdı; bu yüzden blur/gizlenme anında mikrofon HEMEN kapatılır.
 const MIC_PREFS_KEY = 'oc_mic_prefs_v1';
-const MIC_DEFAULTS = { mode: 'toggle', toggleKey: 'Alt+KeyM', pttKey: 'KeyV', pttDelay: 200, beep: true, micId: '', spkId: '' };
+const MIC_DEFAULTS = { mode: 'toggle', toggleKey: 'Alt+KeyM', pttKey: 'KeyV', pttDelay: 200, beep: true, noise: true, micId: '', spkId: '' };
 const _MIC_MOD_CODES = new Set(['ShiftLeft','ShiftRight','ControlLeft','ControlRight','AltLeft','AltRight','MetaLeft','MetaRight','CapsLock','OS','ContextMenu']);
 const _MIC_BAD_CODES = new Set(['Tab','Enter','NumpadEnter','Escape','Backspace','Delete','Unidentified','']);
 // Yalnızca bilinen KeyboardEvent.code biçimleri kabul edilir (rastgele metin saklanmaz)
@@ -68,6 +68,7 @@ function _micLoadPrefs(){
   if(_micComboValid(raw.pttKey)) p.pttKey = raw.pttKey;
   if([0, 200, 500, 1000].includes(raw.pttDelay)) p.pttDelay = raw.pttDelay;
   if(typeof raw.beep === 'boolean') p.beep = raw.beep;
+  if(typeof raw.noise === 'boolean') p.noise = raw.noise;
   // Cihaz kimlikleri: yalnızca makul bir dize (ideal olarak kullanılır; yoksa varsayılana düşer)
   if(typeof raw.micId === 'string' && /^[\w\-+/=.:]{0,200}$/.test(raw.micId)) p.micId = raw.micId;
   if(typeof raw.spkId === 'string' && /^[\w\-+/=.:]{0,200}$/.test(raw.spkId)) p.spkId = raw.spkId;
@@ -295,6 +296,12 @@ function _micRenderPanel(){
     sel.addEventListener('change', () => { _micSavePrefs({ ..._micPrefs(), pttDelay: +sel.value }); });
     panel.append(row('Bırakınca kapanma', sel));
   }
+  const noise = mk('input'); noise.type = 'checkbox'; noise.id = 'micNoise'; noise.checked = p.noise !== false;
+  noise.addEventListener('change', () => {
+    _micSavePrefs({ ..._micPrefs(), noise: noise.checked });
+    if(typeof ls !== 'undefined' && ls) restartMicWithSettings(true, true); // yeni akış: applyConstraints işleme ayarını her yerde değiştirmez
+  });
+  panel.append(row('Gürültü engelleme', noise));
   const beep = mk('input'); beep.type = 'checkbox'; beep.id = 'micBeep'; beep.checked = !!p.beep;
   beep.addEventListener('change', () => { _micSavePrefs({ ..._micPrefs(), beep: beep.checked }); });
   panel.append(row('Kısayolda bip sesi', beep));

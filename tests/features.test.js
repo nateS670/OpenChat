@@ -204,7 +204,7 @@ test('fetchLinkPreview: YouTube builds a fixed thumbnail preview without any net
   const { api } = sandbox(['fetchLinkPreview', 'extractYoutubeId'], { fetch: async () => { fetches++; throw new Error('must not be called'); } });
   const url = 'https://youtu.be/dQw4w9WgXcQ';
   const a = await api.fetchLinkPreview(url), b = await api.fetchLinkPreview(url);
-  assert.deepStrictEqual(J({ type: a.type, title: a.title, thumb: a.thumb, domain: a.domain }), { type: 'youtube', title: 'YouTube Video', thumb: 'https://img.youtube.com/vi/dQw4w9WgXcQ/hqdefault.jpg', domain: 'youtube.com' });
+  assert.deepStrictEqual(J({ type: a.type, title: a.title, thumb: a.thumb, favicon: a.favicon, domain: a.domain }), { type: 'youtube', title: 'YouTube Video', domain: 'youtube.com' });
   assert.strictEqual(a, b); assert.strictEqual(fetches, 0, 'CSP forbids third party fetches, so none are attempted');
 });
 
@@ -677,6 +677,11 @@ function micEnv({ prefs, active = true, muted = false } = {}) {
   const ev = (code, o = {}) => ({ code, altKey: false, shiftKey: false, ctrlKey: false, metaKey: false, repeat: false, target: { tagName: 'BODY' }, preventDefault() { this.prevented = true; }, ...o });
   return { ...s, ev };
 }
+test('mic prefs: noise suppression defaults on, only a real boolean turns it off', () => {
+  assert.strictEqual(micEnv().api._micLoadPrefs().noise, true);
+  assert.strictEqual(micEnv({ prefs: { noise: false } }).api._micLoadPrefs().noise, false);
+  for (const bad of ['false', 0, null, 'no', {}]) assert.strictEqual(micEnv({ prefs: { noise: bad } }).api._micLoadPrefs().noise, true, 'junk value ' + JSON.stringify(bad) + ' falls back to on');
+});
 test('mic combos: parse, validate, label and match exactly', () => {
   const { api, ev } = micEnv();
   assert.ok(api._micComboValid('Alt+KeyM') && api._micComboValid('KeyV') && api._micComboValid('F4') && api._micComboValid('Space') && api._micComboValid('Alt+Shift+Digit1'));
@@ -688,11 +693,11 @@ test('mic combos: parse, validate, label and match exactly', () => {
   assert.ok(!api._micComboMatches('Alt+KeyM', ev('KeyM')) && !api._micComboMatches('KeyV', ev('KeyV', { shiftKey: true })) && !api._micComboMatches('KeyV', ev('KeyV', { ctrlKey: true })), 'modifiers must match exactly');
 });
 test('mic prefs: invalid or hostile stored values fall back to safe defaults; duplicate keys are resolved', () => {
-  const D = { mode: 'toggle', toggleKey: 'Alt+KeyM', pttKey: 'KeyV', pttDelay: 200, beep: true, micId: '', spkId: '' };
+  const D = { mode: 'toggle', toggleKey: 'Alt+KeyM', pttKey: 'KeyV', pttDelay: 200, beep: true, noise: true, micId: '', spkId: '' };
   assert.deepStrictEqual(J(micEnv().api._micLoadPrefs()), D);
   assert.deepStrictEqual(J(micEnv({ prefs: { mode: 'x', toggleKey: 'Ctrl+KeyW', pttKey: '<script>', pttDelay: 99999, beep: 'yes' } }).api._micLoadPrefs()), D);
   const e = micEnv(); e.ctx.localStorage.setItem('oc_mic_prefs_v1', '{bad'); assert.deepStrictEqual(J(e.api._micLoadPrefs()), D);
-  assert.deepStrictEqual(J(micEnv({ prefs: { mode: 'ptt', toggleKey: '', pttKey: 'KeyB', pttDelay: 0, beep: false } }).api._micLoadPrefs()), { mode: 'ptt', toggleKey: '', pttKey: 'KeyB', pttDelay: 0, beep: false, micId: '', spkId: '' }, 'valid values and an empty toggle key are kept');
+  assert.deepStrictEqual(J(micEnv({ prefs: { mode: 'ptt', toggleKey: '', pttKey: 'KeyB', pttDelay: 0, beep: false } }).api._micLoadPrefs()), { mode: 'ptt', toggleKey: '', pttKey: 'KeyB', pttDelay: 0, beep: false, noise: true, micId: '', spkId: '' }, 'valid values and an empty toggle key are kept');
   assert.notStrictEqual(micEnv({ prefs: { toggleKey: 'KeyV', pttKey: 'KeyV' } }).api._micLoadPrefs().toggleKey, 'KeyV', 'same key for both is not allowed');
 });
 test('extension bridge: only same-window, same-origin, whitelisted commands act, and only during a call', () => {

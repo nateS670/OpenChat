@@ -228,13 +228,16 @@ async function check(name, fn) {
       const sel = document.getElementById('micSelect'); r.mics = [...sel.options].map(o => o.textContent);
       r.hasSpk = !!document.getElementById('spkSelect');
       sel.value = 'micA'; sel.dispatchEvent(new Event('change')); r.saved = JSON.parse(localStorage.getItem('oc_mic_prefs_v1')).micId;
+      const nz = document.getElementById('micNoise'); r.noiseDefault = nz.checked; nz.checked = false; nz.dispatchEvent(new Event('change')); r.noiseSaved = JSON.parse(localStorage.getItem('oc_mic_prefs_v1')).noise;
       document.getElementById('micCfgBtn').click(); document.getElementById('micCfgBtn').click(); await new Promise(x => setTimeout(x, 200));
+      r.noiseRestored = document.getElementById('micNoise').checked;
       r.restored = document.getElementById('micSelect').value;
       document.getElementById('micCfgBtn').click(); delete navigator.mediaDevices.enumerateDevices; _micSavePrefs({});
       r.desktopVisible = getComputedStyle(document.getElementById('micCfgBtn')).display !== 'none';
       return r;
     });
     assert.strictEqual(out.mics.length, 3, 'default entry is skipped, plus the default choice'); assert.strictEqual(out.mics[1], 'USB Mic'); assert.ok(/ 2$/.test(out.mics[2]), 'unnamed device gets a number: ' + out.mics[2]);
+    assert.deepStrictEqual([out.noiseDefault, out.noiseSaved, out.noiseRestored], [true, false, false], 'noise checkbox defaults on, saves, and is restored');
     assert.strictEqual(out.saved, 'micA'); assert.strictEqual(out.restored, 'micA'); assert.ok(out.hasSpk && out.desktopVisible !== undefined);
     const mob = await en.ctx.newPage(); await mob.setViewportSize({ width: 390, height: 800 });
     await mob.goto(en.page.url()); await mob.waitForTimeout(500);
