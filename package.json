@@ -9,7 +9,8 @@
     "test:static": "node --test tests/static.test.js tests/api.test.js tests/utils.test.js tests/protocol.test.js tests/features.test.js",
     "test:e2e": "node tests/e2e.test.js",
     "serve": "node tests/serve.js 8080",
-    "test:call": "node tests/call.test.js"
+    "test:call": "node tests/call.test.js",
+    "test:groupcall": "node tests/groupcall.test.js"
   },
   "devDependencies": {
     "playwright": "^1.50.0"
