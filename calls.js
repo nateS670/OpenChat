@@ -35,6 +35,7 @@ async function _ensureLs(){
 
 // Gruptaki "gerçekten aramada olan" üyeler: gid -> {user: ts}
 const _grpActiveSenders={};
+const _lastGrpOfferSdp={}; // 'from|groupId' -> son işlenen teklif SDP'si (duplikat koruması)
 
 function _meshComplete(gid){
   try{
@@ -43,7 +44,11 @@ function _meshComplete(gid){
     const nowT=Date.now();
     for(const [u,ts] of Object.entries(_grpActiveSenders[gid]||{})){
       if(u===ME.user_id||nowT-ts>20000||!g.members.includes(u)) continue;
-      const ex=groupCallPeers[u];
+      let ex=groupCallPeers[u];
+      // Cevapsız/yarım kalmış bağlantı 20 sn'den uzun sürdüyse ölü say: kapatıp yeniden kur
+      if(ex&&ex.pc&&ex.pc.connectionState!=='connected'&&Date.now()-(ex.t0||0)>20000){
+        try{ex.pc.close();}catch(e){} delete groupCallPeers[u]; ex=null; callParticipants.delete(u);
+      }
       if(ex&&ex.pc&&ex.pc.signalingState!=='closed'&&!['closed','failed'].includes(ex.pc.connectionState)) continue;
       // İki taraf aynı anda teklif göndermesin: id'si küçük olan teklif verir
       if(ME.user_id<u) broadcastGroupCallOffer(u).catch(()=>{});
@@ -549,6 +554,16 @@ async function _startGroupCallInner(gid){
   if(!_speakInterval) _startSpeakLoop();
 
   const g=getDB().groups[gid];
+  // 🐛 Zil çalan (henüz kabul edilmemiş) teklifler: aramaya butonla katılınca bunları CEVAPLA.
+  // Önceden yok sayılıyordu; başlatan taraf cevapsız teklifini tutup (id'si küçükse) bizim teklifimizi
+  // glare kuralıyla reddediyordu → iki taraf da birbirini bekliyor, sonradan katılan bağlanamıyordu.
+  const _ringing=(window._pendingGrpOffers||[]).filter(o=>o.groupId===gid);
+  if(_ringing.length){
+    window._pendingGrpOffers=(window._pendingGrpOffers||[]).filter(o=>o.groupId!==gid);
+    try{ _stopCallNotif(); }catch(e){}
+    $('callModal').classList.add('hidden'); window._offer=null;
+    for(const pd of _ringing){ try{ await _joinGroupPeer(pd); }catch(e){ console.warn('[GRP] zildeki teklif cevaplanamadı:',e); } }
+  }
   // 🐛 [3.6 FIX] Önceden sadece isOn() (genel presence, 20sn'lik pencere)
   // kontrolüne bakılıyordu — bir üyenin presence sinyali kısa bir an
   // gecikirse (arka plan sekmesi, ufak ağ titremesi) o kişi tamamen
@@ -566,6 +581,7 @@ async function _startGroupCallInner(gid){
     ...g.members.filter(m=>isOn(m))
   ]);
   _joinTargets.delete(ME.user_id);
+  _ringing.forEach(o=>_joinTargets.delete(o.from)); // onlara zaten cevap verdik
   _joinTargets.forEach(m=>{
     broadcastGroupCallOffer(m);
   });
@@ -581,7 +597,7 @@ async function broadcastGroupCallOffer(targetUser){
   const _ex=groupCallPeers[targetUser];
   if(_ex&&_ex.pc&&_ex.pc.signalingState!=='closed'&&!['closed','failed'].includes(_ex.pc.connectionState)) return;
   const gpc=new RTCPeerConnection(rtcCfg);
-  groupCallPeers[targetUser]={pc:gpc,stream:null};
+  groupCallPeers[targetUser]={pc:gpc,stream:null,t0:Date.now()};
   ls.getTracks().forEach(t=>gpc.addTrack(t,ls));
   gpc.onicecandidate=()=>{};
   gpc.ontrack=e=>{
@@ -644,6 +660,7 @@ async function broadcastGroupCallOffer(targetUser){
   // [3.8.1] bekleme sırasında arama bitmiş ya da bağlantı değiştirilmiş olabilir
   if(groupCallPeers[targetUser]?.pc!==gpc){ try{gpc.close();}catch(e){} return; }
   broadcastRTC({type:'grp_offer',to:targetUser,from:ME.user_id,groupId:activeChatId||chatId,sdp:gpc.localDescription});
+  groupCallPeers[targetUser].sentAt=Date.now();
   callParticipants.add(targetUser);
   updateParticipantsGrid();
 }
@@ -666,11 +683,12 @@ const _patchedGroupCallSignals=async(d)=>{
       console.warn('[SEC] Doğrulanamayan kimlikten gelen grp_offer reddedildi:', d.from);
       return;
     }
-    // Duplikat grp_offer koruma — aynı from'dan 3 saniye içinde tekrar gelirse ignore
-    const _grpKey='grpOfferDedup_'+d.from+'_'+d.groupId;
-    if(window[_grpKey]){return;}
-    window[_grpKey]=true;
-    setTimeout(()=>{window[_grpKey]=false;},3000);
+    // Duplikat grp_offer koruma: AYNI teklif (aynı SDP) tekrar gelirse (MQTT yeniden teslimi) yok say.
+    // Önceden "3 sn içinde herhangi ikinci teklif" atılıyordu → hızlı çık-gir yapan biri bağlanamıyordu.
+    const _sdpTxt=d.sdp&&typeof d.sdp.sdp==='string'?d.sdp.sdp:'';
+    const _grpKey=d.from+'|'+d.groupId;
+    if(_sdpTxt&&_lastGrpOfferSdp[_grpKey]===_sdpTxt){return;}
+    _lastGrpOfferSdp[_grpKey]=_sdpTxt;
     const _callOn=_isCallActive();
     if(_callOn){
       // Başka bir aramadayız (özel arama ya da başka grup) → meşgul: teklif sahibine "yok" de
@@ -683,7 +701,9 @@ const _patchedGroupCallSignals=async(d)=>{
       // Kural: id'si küçük olan teklif sahibi kalır, büyük olan kendi teklifini bırakıp cevaplar.
       const ex=groupCallPeers[d.from];
       if(ex&&ex.pc&&ex.pc.signalingState==='have-local-offer'){
-        if(ME.user_id<d.from) return;
+        // Gerçek glare: iki teklif birbirinden birkaç saniye içinde gönderilmiştir. Kendi teklifimiz daha eskiyse
+        // (karşı taraf onu zilde bırakmış/kaçırmış) bırakıp gelen teklifi cevapla.
+        if(ME.user_id<d.from && Date.now()-(ex.sentAt||ex.t0||0)<4000) return;
         try{ex.pc.close();}catch(e){}
         delete groupCallPeers[d.from];
       }
@@ -1053,7 +1073,7 @@ async function _joinGroupPeer(d){
   if(!ls) return; // bu arada arama bitmiş
   if(groupCallPeers[d.from]){ try{groupCallPeers[d.from].pc.close();}catch(e){} }
   const gpc=new RTCPeerConnection(rtcCfg);
-  groupCallPeers[d.from]={pc:gpc,stream:null};
+  groupCallPeers[d.from]={pc:gpc,stream:null,t0:Date.now()};
   ls.getTracks().forEach(t=>gpc.addTrack(t,ls));
   gpc.onicecandidate=()=>{};
   gpc.ontrack=e=>{
